@@ -1,0 +1,927 @@
+'use strict';
+(() => {
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('ar-EG');
+const nf2 = new Intl.NumberFormat('ar-EG', { minimumIntegerDigits: 2 });
+const ar = n => nf.format(n);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const todayIso = () => iso(new Date());
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const daysLeft = s => Math.round((parse(s) - today0()) / 864e5);
+const addMonths = (s, n) => {
+  const d = parse(s), day = d.getDate();
+  const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  t.setDate(Math.min(day, last));
+  return iso(t);
+};
+const fmtDate = s => parse(s).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtDayMonth = s => parse(s).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtTime = t => {
+  if (!t) return { t: '', ap: '' };
+  const [h, m] = t.split(':').map(Number);
+  return { t: ar(h % 12 || 12) + ':' + nf2.format(m), ap: h < 12 ? 'ص' : 'م' };
+};
+const timeStr = t => { const f = fmtTime(t); return f.t ? f.t + ' ' + f.ap : ''; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const unit = n => n === 1 ? 'يوم' : n === 2 ? 'يومين' : n <= 10 ? 'أيام' : 'يوم';
+const nWithUnit = n => n === 1 ? 'يوم' : n === 2 ? 'يومين' : ar(n) + ' ' + unit(n);
+const TYPES = {
+  license: { label: 'رخصة', plural: 'التراخيص', d: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5' },
+  card: { label: 'كارت', plural: 'الكروت', d: 'M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM7 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 16c.6-1.3 1.7-2 3-2s2.4.7 3 2M15 10h4M15 14h3' },
+  doc: { label: 'مستند', plural: 'المستندات', d: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4' },
+  appt: { label: 'موعد', plural: 'المواعيد', d: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M8 2v4M16 2v4' }
+};
+const ICO = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  sun: 'M12 3v2M12 19v2M5 5l1.4 1.4M17.6 17.6 19 19M3 12h2M19 12h2M5 19l1.4-1.4M17.6 6.4 19 5M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  xls: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  gear: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4',
+  plus: 'M12 5v14M5 12h14',
+  warn: 'M12 8v5M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'
+};
+const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const colorOf = it => it.type === 'appt' ? 'var(--accent)' : (d => d <= 7 ? 'var(--red)' : d <= 30 ? 'var(--amber)' : 'var(--green)')(daysLeft(it.date));
+
+/* ---------- storage ----------
+   Items and settings live in Firestore under users/{uid} (synced across devices, offline-capable).
+   Per-device state (which notifications already fired, today's ticks, morning screen) stays in localStorage. */
+const defaults = () => ({ morning: '09:00', lead: 15, offs: [30, 7, 1], alertTime: '09:00', theme: 'auto', dailyScreen: true });
+let db = { items: [], settings: defaults(), fired: {}, doneDays: {}, lastMorning: '' };
+let me = null;            // { uid, username, displayName, role }
+let fs = null, userRef = null;
+let synced = new Map();   // id -> JSON last seen from / sent to the server
+let syncedSettings = '';
+const localKey = () => 'fakkarni.local.' + (me ? me.uid : 'anon');
+function loadLocal() {
+  try { const d = JSON.parse(localStorage.getItem(localKey())) || {}; db.fired = d.fired || {}; db.doneDays = d.doneDays || {}; db.lastMorning = d.lastMorning || ''; db.morningSnooze = d.morningSnooze || 0; db.settings = { ...defaults(), ...(d.settings || {}) }; }
+  catch (e) { /* ignore */ }
+}
+const saveLocal = () => {
+  try { localStorage.setItem(localKey(), JSON.stringify({ fired: db.fired, doneDays: db.doneDays, lastMorning: db.lastMorning, morningSnooze: db.morningSnooze || 0, settings: db.settings })); }
+  catch (e) { /* storage full */ }
+};
+const clean = it => { const o = {}; for (const k in it) if (it[k] !== undefined) o[k] = it[k]; return o; };
+// push every difference between db.items/db.settings and what the server has
+function commit() {
+  if (!userRef) return;
+  const now = new Map(db.items.map(i => [i.id, JSON.stringify(clean(i))]));
+  const ops = [];
+  for (const [id, js] of now) if (synced.get(id) !== js) ops.push(['set', id, JSON.parse(js)]);
+  for (const id of synced.keys()) if (!now.has(id)) ops.push(['del', id]);
+  const sj = JSON.stringify(db.settings);
+  if (sj !== syncedSettings) { syncedSettings = sj; userRef.update({ settings: db.settings }).catch(syncErr); }
+  for (let k = 0; k < ops.length; k += 450) {
+    const b = fs.batch();
+    ops.slice(k, k + 450).forEach(([op, id, data]) => {
+      const ref = userRef.collection('items').doc(id);
+      if (op === 'set') b.set(ref, data); else b.delete(ref);
+    });
+    b.commit().catch(syncErr);
+  }
+  synced = now;
+}
+const syncErr = e => { console.error(e); toast('مقدرناش نحفظ على السيرفر، اتأكد من الإنترنت'); };
+const save = () => { saveLocal(); commit(); };
+// document photos: compressed JPEG stored as a separate Firestore doc (keeps item docs small)
+const idb = {
+  get: async id => {
+    const s = await userRef.collection('photos').doc(id).get();
+    if (!s.exists) return null;
+    return (await fetch(s.data().data)).blob();
+  },
+  set: async (id, blob) => {
+    const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+    if (data.length > 900000) throw new Error('big');
+    await userRef.collection('photos').doc(id).set({ data, at: Date.now() });
+  },
+  del: id => userRef.collection('photos').doc(id).delete().catch(() => {})
+};
+
+/* ---------- theme ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+const applyTheme = () => {
+  const t = db.settings.theme === 'auto' ? (mq.matches ? 'dark' : 'light') : db.settings.theme;
+  document.documentElement.dataset.theme = t;
+  $('meta[name=theme-color]').content = t === 'dark' ? '#0E1117' : '#2F55E4';
+  if (pip) pip.document.documentElement.dataset.theme = t;
+};
+mq.addEventListener('change', applyTheme);
+
+/* ---------- toast with undo ---------- */
+let toastTimer;
+function toast(msg, action, fn) {
+  const el = $('#toast');
+  el.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button type="button">' + esc(action) + '</button>' : '');
+  el.hidden = false;
+  if (action) el.querySelector('button').onclick = () => { el.hidden = true; fn(); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, action ? 7000 : 3500);
+}
+let undoSnap = null;
+const snapshot = () => { undoSnap = JSON.stringify(db.items); };
+const undo = () => { if (undoSnap) { db.items = JSON.parse(undoSnap); undoSnap = null; save(); render(); } };
+
+/* ---------- derived lists ---------- */
+const active = () => db.items.filter(i => !i.archived);
+const isSnoozed = i => i.snooze && i.snooze > todayIso();
+const isPastAppt = i => i.type === 'appt' && (i.date < todayIso() || (i.date === todayIso() && i.time && apptTime(i) < Date.now() - 3600e3));
+const apptTime = i => { const d = parse(i.date); const [h, m] = (i.time || '09:00').split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
+const sorted = list => list.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+function attention() {
+  const t = todayIso(), tm = addDays(t, 1);
+  return sorted(active().filter(i => !isSnoozed(i) && (
+    i.type === 'appt' ? (i.date === t || i.date === tm) && !isPastAppt(i) : daysLeft(i.date) <= 7)));
+}
+const leftText = i => {
+  if (i.type === 'appt') return i.date === todayIso() ? (i.time ? timeStr(i.time) : 'النهارده') : i.date === addDays(todayIso(), 1) ? 'بكرة' : fmtDayMonth(i.date);
+  const d = daysLeft(i.date);
+  return d < 0 ? 'متأخر ' + nWithUnit(-d) : d === 0 ? 'آخر يوم النهارده' : d === 1 ? 'باقي يوم' : 'باقي ' + nWithUnit(d);
+};
+
+/* ---------- routing ---------- */
+let filter = 'all', query = '';
+function route() {
+  let h = location.hash.slice(1) || 'home';
+  if (h === 'today') { openToday(); history.replaceState(null, '', '#home'); h = 'home'; }
+  if (h.startsWith('type-')) { filter = h.slice(5); h = 'home'; }
+  if (!['home', 'import', 'settings', 'users'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
+  $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + h; });
+  current = h;
+  render();
+  window.scrollTo(0, 0);
+}
+let current = 'home';
+window.addEventListener('hashchange', route);
+
+/* ---------- render: nav ---------- */
+function renderNav() {
+  const counts = {}; active().forEach(i => { counts[i.type] = (counts[i.type] || 0) + 1; });
+  const links = [
+    ['#home', 'الرئيسية', ICO.home, '', current === 'home' && filter === 'all'],
+    ['#today', 'النهارده', ICO.sun, todayTasks().filter(t => !t.done).length || '', false],
+    ...['appt', 'doc', 'card', 'license'].map(k => ['#type-' + k, TYPES[k].plural, TYPES[k].d, counts[k] || '', current === 'home' && filter === k]),
+    ['#import', 'رفع إكسل', ICO.xls, '', current === 'import'],
+    ['#settings', 'الإعدادات', ICO.gear, '', current === 'settings'],
+    ...(me && me.role === 'superadmin' ? [['#users', 'المستخدمين', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', allUsers.length || '', current === 'users']] : [])
+  ];
+  $('#nav').innerHTML = links.map(l => '<a href="' + l[0] + '" class="' + (l[4] ? 'on' : '') + '">' + svg(l[2]) + '<span>' + l[1] + '</span><small>' + (l[3] === '' ? '' : ar(l[3])) + '</small></a>').join('');
+  $('#tabbar').innerHTML = [
+    ['#home', 'الرئيسية', ICO.home, current === 'home'], ['#today', 'النهارده', ICO.sun, false]
+  ].map(l => '<a href="' + l[0] + '" class="' + (l[3] ? 'on' : '') + '">' + svg(l[2]) + l[1] + '</a>').join('') +
+    '<button type="button" class="plus" data-add aria-label="إضافة"><span>' + svg(ICO.plus) + '</span>إضافة</button>' +
+    [['#import', 'إكسل', ICO.xls, current === 'import'], ['#settings', 'الإعدادات', ICO.gear, current === 'settings']]
+      .map(l => '<a href="' + l[0] + '" class="' + (l[3] ? 'on' : '') + '">' + svg(l[2]) + l[1] + '</a>').join('');
+}
+
+/* ---------- render: home ---------- */
+function renderHome() {
+  const now = new Date();
+  $('#todayLabel').textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const hot = active().filter(i => i.type !== 'appt' && daysLeft(i.date) <= 7).length;
+  const greet = now.getHours() < 12 ? 'صباح الخير' : 'مساء الخير';
+  $('#headline').textContent = !db.items.length ? greet + '، يلا نضيف أول حاجة'
+    : hot === 0 ? greet + '، مفيش حاجة مستعجلة الأسبوع ده'
+    : greet + '، ' + (hot === 1 ? 'عندك حاجة واحدة لازم تتجدد' : hot === 2 ? 'عندك حاجتين لازم يتجددوا' : 'عندك ' + ar(hot) + (hot <= 10 ? ' حاجات' : ' حاجة') + ' لازم يتجددوا') + ' الأسبوع ده';
+  renderTimeline();
+  // chips
+  const counts = { all: 0 }; active().filter(i => !isPastAppt(i)).forEach(i => { counts.all++; counts[i.type] = (counts[i.type] || 0) + 1; });
+  $('#chips').innerHTML = [['all', 'الكل'], ['license', 'التراخيص'], ['card', 'الكروت'], ['doc', 'المستندات'], ['appt', 'المواعيد']]
+    .map(([k, l]) => '<button type="button" class="chip ' + (filter === k ? 'on' : '') + '" data-filter="' + k + '">' + l + ' ' + ar(counts[k] || 0) + '</button>').join('');
+  // cards
+  const q = query.trim();
+  const list = sorted(active().filter(i => !isPastAppt(i) && (filter === 'all' || i.type === filter) &&
+    (!q || (i.name + ' ' + (i.notes || '')).includes(q))));
+  const C = 2 * Math.PI * 24;
+  $('#cards').innerHTML = list.length ? list.map(i => {
+    const d = daysLeft(i.date), c = colorOf(i), appt = i.type === 'appt';
+    const f = appt ? 1 : d < 0 ? 1 : Math.max(.06, Math.min(d / 90, 1));
+    let num, un;
+    if (appt) { const ft = fmtTime(i.time); num = d === 0 ? (ft.t || 'النهارده') : ar(Math.max(d, 0)); un = d === 0 ? ft.ap : d === 1 ? 'بكرة' : unit(d); if (d === 1) num = '١'; }
+    else { num = ar(Math.abs(d)); un = d < 0 ? 'تأخير' : unit(d); }
+    const meta = appt ? fmtDayMonth(i.date) + (i.time ? ' · ' + timeStr(i.time) : '')
+      : (d < 0 ? 'خلص ' : 'ينتهي ') + fmtDate(i.date) + '<br>' + (i.cycle ? 'بيتجدد كل ' + cycleLabel(i.cycle) : 'مش بيتجدد');
+    return '<article class="card ' + (d <= 7 ? 'hot' : '') + '" style="--c:' + c + '" data-id="' + esc(i.id) + '">' +
+      '<div class="top"><div><small>' + TYPES[i.type].label + (i.photo ? ' · فيه صورة' : '') + '</small><br><button type="button" class="name" data-edit>' + esc(i.name) + '</button></div>' +
+      '<div class="ring"><svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" stroke="var(--line)" stroke-width="5"/><circle cx="29" cy="29" r="24" stroke="' + c + '" stroke-width="5" stroke-dasharray="' + (f * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 29 29)"/></svg><div><b>' + esc(num) + '</b><small>' + esc(un) + '</small></div></div></div>' +
+      '<div class="meta">' + meta + (i.notes ? '<br>' + esc(i.notes.slice(0, 80)) : '') + '</div>' +
+      '<div class="btns"><button type="button" class="b1" data-done>' + (appt || !i.cycle ? 'خلصت' : 'اتجددت') + '</button><button type="button" class="b2" data-snooze>أجّل لبكرة</button></div></article>';
+  }).join('') : '<div class="empty">' + (db.items.length
+    ? '<b>مفيش حاجة هنا</b>جرّب قسم تاني أو امسح البحث'
+    : '<b>لسه مفيش حاجة متسجلة</b>ضيف أول مستند أو موعد، أو ارفع ملف إكسل فيه كل حاجة مرة واحدة<div class="actions"><button type="button" class="btn primary" data-add>' + svg(ICO.plus) + 'إضافة</button><a class="btn ghost" href="#import">' + svg(ICO.xls) + 'رفع إكسل</a></div>') + '</div>';
+  // today's appointments
+  const t = todayIso(), tm = addDays(t, 1);
+  const apps = sorted(active().filter(i => i.type === 'appt' && i.date === t));
+  const nextTm = sorted(active().filter(i => i.type === 'appt' && i.date === tm))[0];
+  $('#appts').innerHTML = (apps.length ? apps.map(i => {
+    const ft = fmtTime(i.time); const past = i.time && apptTime(i) < Date.now();
+    return '<div class="appt ' + (past ? 'past' : '') + '" data-id="' + esc(i.id) + '" data-edit role="button" tabindex="0"><div class="t" style="color:' + (past ? 'var(--sub)' : 'var(--accent)') + '">' + (ft.t || 'طول اليوم') + '<small>' + ft.ap + '</small></div><div><b>' + esc(i.name) + '</b><br><small>' + esc((i.notes || '').slice(0, 60)) + '</small></div></div>';
+  }).join('') : '<p class="muted" style="margin:0;padding:12px 0;border-top:1px solid var(--line)">مفيش مواعيد النهارده</p>') +
+    (nextTm ? '<p class="muted" style="margin:0;padding-top:10px;border-top:1px solid var(--line)">بكرة: ' + esc(nextTm.name) + (nextTm.time ? ' ' + timeStr(nextTm.time) : '') + '</p>' : '');
+}
+const cycleLabel = m => ({ 1: 'شهر', 2: 'شهرين', 3: '٣ شهور', 6: '٦ شهور', 12: 'سنة', 24: 'سنتين' })[m] || (m % 12 === 0 ? ar(m / 12) + ' ' + (m / 12 <= 10 ? 'سنين' : 'سنة') : ar(m) + ' شهور');
+
+function renderTimeline() {
+  const el = $('#timeline'), W = el.clientWidth || 800;
+  const late = active().filter(i => i.type !== 'appt' && daysLeft(i.date) < 0);
+  $('#lateChip').innerHTML = late.length ? '<button type="button" class="late-chip" data-id="' + esc(late[0].id) + '" data-edit>' + svg(ICO.warn) +
+    (late.length === 1 ? 'متأخر: ' + esc(late[0].name) + ' خلص من ' + nWithUnit(-daysLeft(late[0].date)) : ar(late.length) + ' حاجات متأخرة، أقدمهم ' + esc(late[0].name)) + '</button>' : '';
+  const items = sorted(active().filter(i => i.type !== 'appt' && daysLeft(i.date) >= 0 && daysLeft(i.date) <= 90));
+  const rows = [[], []]; let html = '<div class="tl-track"><i></i><i></i><i></i></div>';
+  for (const i of items) {
+    const d = daysLeft(i.date), pos = d / 90 * 100, c = colorOf(i);
+    const label = i.name.slice(0, 22) + ' · ' + (d === 0 ? 'النهارده' : nWithUnit(d));
+    const w = label.length * 7.2 + 24, x = pos / 100 * W;
+    const fitsRight = x + w <= W;
+    const span = fitsRight ? [x, x + w] : [W - w, W];
+    const r = rows.findIndex(rr => rr.every(s => span[1] + 6 < s[0] || span[0] > s[1] + 6));
+    html += '<div class="tl-dot" style="right:calc(' + pos + '% - 7px);border-color:' + c + '"></div>';
+    if (r < 0) continue;
+    rows[r].push(span);
+    const top = r ? 34 : 0;
+    html += '<div class="tl-stem" style="right:calc(' + pos + '% - 1px);top:' + (top + 24) + 'px;height:' + (50 - top) + 'px;background:' + c + '"></div>' +
+      '<button type="button" class="tl-label" data-id="' + esc(i.id) + '" data-edit style="top:' + top + 'px;' + (fitsRight ? 'right:' + pos + '%' : 'left:0') + ';color:' + c + ';background:color-mix(in srgb,' + c + ' 14%,transparent)">' + esc(label) + '</button>';
+  }
+  html += [[0, 'النهارده'], [7.8, 'أسبوع'], [33.3, 'شهر'], [66.6, 'شهرين']].map(([p, l]) => '<span class="tl-tick" style="right:' + p + '%">' + l + '</span>').join('') + '<span class="tl-tick" style="left:0">٣ شهور</span>';
+  el.innerHTML = html;
+  $('#timelinePanel').hidden = !active().some(i => i.type !== 'appt');
+}
+
+/* ---------- FAB + attention ---------- */
+function renderFab() {
+  const att = attention();
+  const b = $('#fabBadge'); b.hidden = !att.length; b.textContent = ar(att.length);
+  document.title = (att.length ? '(' + ar(att.length) + ') ' : '') + 'فكّرني';
+  if (navigator.setAppBadge) (att.length ? navigator.setAppBadge(att.length) : navigator.clearAppBadge()).catch(() => {});
+  $('#fabTime').textContent = 'النهارده ' + timeStr(pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()));
+  $('#fabList').innerHTML = att.length ? att.slice(0, 6).map(attRow).join('') : '<p class="muted" style="margin:6px 4px">مفيش حاجة مستعجلة، كله تمام</p>';
+  renderPip();
+}
+const attRow = i => '<button type="button" class="att" style="--c:' + colorOf(i) + '" data-id="' + esc(i.id) + '" data-edit><span class="dot"></span><span class="tx"><b>' + esc(i.name) + '</b><small>' + (i.type === 'appt' ? fmtDayMonth(i.date) : fmtDayMonth(i.date)) + '</small></span><span class="lf">' + esc(leftText(i)) + '</span></button>';
+$('#fab').addEventListener('click', () => {
+  const p = $('#fabPanel'), open = p.hidden; p.hidden = !open; $('#fab').setAttribute('aria-expanded', open);
+});
+
+/* Floating window above all apps (Document Picture-in-Picture, Chrome/Edge desktop) */
+let pip = null;
+async function popFloat() {
+  if (!('documentPictureInPicture' in window)) { toast('المتصفح ده مش بيدعم الزرار العائم برّه البرنامج. جرّب Chrome أو Edge على الكمبيوتر'); return; }
+  try {
+    pip = await documentPictureInPicture.requestWindow({ width: 340, height: 420 });
+    $$('link[rel=stylesheet],style').forEach(n => pip.document.head.appendChild(n.cloneNode(true)));
+    pip.document.documentElement.lang = 'ar'; pip.document.documentElement.dir = 'rtl';
+    pip.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
+    pip.document.body.style.cssText = 'margin:0;padding:12px;background:var(--card)';
+    pip.document.body.addEventListener('click', e => {
+      const b = e.target.closest('[data-id]'); if (b) { window.focus(); openEditor(b.dataset.id); }
+      if (e.target.closest('[data-open]')) window.focus();
+    });
+    pip.addEventListener('pagehide', () => { pip = null; });
+    renderPip();
+  } catch (e) { toast('مقدرناش نطلّع الزرار العائم'); }
+}
+function renderPip() {
+  if (!pip) return;
+  const att = attention();
+  pip.document.body.innerHTML = '<div class="row-between" style="margin-bottom:6px"><b class="display" style="font-size:17px">فكّرني · ' + (att.length ? ar(att.length) + ' محتاجين انتباهك' : 'كله تمام') + '</b></div>' +
+    (att.length ? att.slice(0, 8).map(attRow).join('') : '<p class="muted">مفيش حاجة مستعجلة</p>') +
+    '<button type="button" class="btn primary" data-open style="width:100%;margin-top:8px">افتح البرنامج</button>';
+}
+
+/* ---------- editor ---------- */
+const ed = $('#editor');
+let edItem = null, edPhoto = undefined;
+function openEditor(id, preset) {
+  const it = id ? db.items.find(i => i.id === id) : null;
+  edItem = it ? { ...it, offs: [...(it.offs || [])] } : { id: uid(), type: preset || 'license', name: '', date: '', time: '', cycle: 12, offs: [...db.settings.offs], notes: '' };
+  edPhoto = undefined;
+  $('#editorTitle').textContent = it ? 'تعديل' : 'إضافة جديدة';
+  $('#fName').value = edItem.name; $('#fDate').value = edItem.date; $('#fTime').value = edItem.time || '';
+  $('#fCycle').value = String(edItem.cycle || 0); $('#fNotes').value = edItem.notes || '';
+  $('#fDelete').hidden = !it;
+  $('#fPhotoPrev').hidden = true; $('#fPhotoDel').hidden = true; $('#fPhotoTxt').textContent = 'صوّر أو ارفع صورة';
+  if (it && it.photo) idb.get(it.id).then(b => { if (b) showPhoto(b); });
+  edType(edItem.type, true);
+  if (!ed.open) ed.showModal();
+  $('#fabPanel').hidden = true; $('#fab').setAttribute('aria-expanded', 'false');
+  setTimeout(() => $('#fName').focus(), 50);
+}
+function edType(t, keepOffs) {
+  edItem.type = t;
+  $('#fType').innerHTML = Object.entries({ appt: 'موعد', doc: 'مستند', card: 'كارت', license: 'رخصة' })
+    .map(([k, l]) => '<button type="button" role="radio" aria-checked="' + (k === t) + '" class="' + (k === t ? 'on' : '') + '" data-type="' + k + '">' + l + '</button>').join('');
+  const appt = t === 'appt';
+  $('#fTimeWrap').hidden = !appt; $('#fCycleWrap').hidden = appt;
+  $('#fDateLabel').textContent = appt ? 'التاريخ' : 'تاريخ الانتهاء';
+  if (!keepOffs) edItem.offs = appt ? [1] : [...db.settings.offs];
+  edOffs(); edLeft();
+}
+const OFFS = [90, 60, 30, 14, 7, 3, 1];
+function edOffs() {
+  $('#fOffs').innerHTML = OFFS.map(o => '<button type="button" class="off ' + (edItem.offs.includes(o) ? 'on' : '') + '" data-off="' + o + '" aria-pressed="' + edItem.offs.includes(o) + '">' + (edItem.offs.includes(o) ? '✓ ' : '') + (o === 1 ? 'يوم' : o === 7 ? 'أسبوع' : o === 30 ? 'شهر' : o === 60 ? 'شهرين' : o === 90 ? '٣ شهور' : ar(o) + ' ' + unit(o)) + '</button>').join('');
+}
+function edLeft() {
+  const v = $('#fDate').value, el = $('#fLeft');
+  if (!v) { el.textContent = ''; return; }
+  const fake = { type: edItem.type, date: v };
+  el.style.color = colorOf(fake);
+  el.textContent = edItem.type === 'appt' ? fmtDayMonth(v) : leftText(fake);
+}
+$('#fType').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b) edType(b.dataset.type); });
+$('#fOffs').addEventListener('click', e => {
+  const b = e.target.closest('[data-off]'); if (!b) return; const o = +b.dataset.off;
+  edItem.offs = edItem.offs.includes(o) ? edItem.offs.filter(x => x !== o) : [...edItem.offs, o].sort((a, b2) => b2 - a);
+  edOffs();
+});
+$('#fDate').addEventListener('input', edLeft);
+function showPhoto(blob) {
+  const im = $('#fPhotoPrev'); if (im.src.startsWith('blob:')) URL.revokeObjectURL(im.src);
+  im.src = URL.createObjectURL(blob); im.hidden = false; $('#fPhotoDel').hidden = false; $('#fPhotoTxt').textContent = 'غيّر الصورة';
+}
+$('#fPhoto').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { edPhoto = await shrink(f); showPhoto(edPhoto); } catch (err) { toast('مقدرناش نقرا الصورة دي'); }
+});
+$('#fPhotoDel').addEventListener('click', () => { edPhoto = null; $('#fPhotoPrev').hidden = true; $('#fPhotoDel').hidden = true; $('#fPhotoTxt').textContent = 'صوّر أو ارفع صورة'; });
+$('#fPhotoPrev').addEventListener('click', () => { const s = $('#fPhotoPrev').src; if (s) window.open(s, '_blank'); });
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(); img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+      const tryQ = q => c.toBlob(b => !b ? rej() : (b.size > 640000 && q > .35 ? tryQ(q - .12) : res(b)), 'image/jpeg', q);
+      tryQ(.78);
+    }; img.onerror = rej; img.src = URL.createObjectURL(file);
+  });
+}
+$('#itemForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#fName').value.trim(), date = $('#fDate').value;
+  if (!name || !date) { toast('اكتب الاسم والتاريخ'); return; }
+  snapshot();
+  const it = { ...edItem, name, date, notes: $('#fNotes').value.trim(), time: edItem.type === 'appt' ? $('#fTime').value : '', cycle: edItem.type === 'appt' ? 0 : +$('#fCycle').value };
+  try {
+    if (edPhoto) { await idb.set(it.id, edPhoto); it.photo = true; }
+    if (edPhoto === null) { await idb.del(it.id); it.photo = false; }
+  } catch (err) { toast('الصورة كبيرة أو النت فاصل، اتحفظ من غير صورة'); }
+  const idx = db.items.findIndex(i => i.id === it.id);
+  if (idx >= 0) db.items[idx] = it; else db.items.push(it);
+  delete it.snooze;
+  save(); ed.close(); render(); toast(idx >= 0 ? 'اتعدّل' : 'اتضاف وهيفكّرك في ميعاده', 'تراجع', undo);
+  askNotifSoft();
+});
+$('#fDelete').addEventListener('click', () => {
+  snapshot(); db.items = db.items.filter(i => i.id !== edItem.id); save(); if (edItem.photo) { const pid = edItem.id; setTimeout(() => { if (!db.items.some(i => i.id === pid)) idb.del(pid); }, 9000); } ed.close(); render(); toast('اتمسح', 'تراجع', undo);
+});
+
+/* ---------- actions ---------- */
+function markDone(id) {
+  const it = db.items.find(i => i.id === id); if (!it) return;
+  snapshot();
+  if (it.type !== 'appt' && it.cycle) {
+    let nd = addMonths(it.date, it.cycle);
+    while (nd < todayIso()) nd = addMonths(nd, it.cycle);
+    (it.history ||= []).push({ renewed: todayIso(), from: it.date });
+    it.date = nd; delete it.snooze;
+    toast('اتجدد لحد ' + fmtDate(nd), 'تراجع', undo);
+  } else { it.archived = true; toast('تمام، خلصت', 'تراجع', undo); }
+  save(); render();
+}
+function snooze(id) {
+  const it = db.items.find(i => i.id === id); if (!it) return;
+  snapshot(); it.snooze = addDays(todayIso(), 1); save(); render(); toast('هفكّرك بيها بكرة', 'تراجع', undo);
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.closest('[data-add]')) { openEditor(null, filter !== 'all' ? filter : undefined); return; }
+  if (t.closest('[data-close]')) { t.closest('dialog').close(); return; }
+  const f = t.closest('[data-filter]'); if (f) { filter = f.dataset.filter; history.replaceState(null, '', '#home'); render(); return; }
+  const host = t.closest('[data-id]'); if (!host) return;
+  if (t.closest('[data-done]')) markDone(host.dataset.id);
+  else if (t.closest('[data-snooze]')) snooze(host.dataset.id);
+  else if (t.closest('[data-edit]')) openEditor(host.dataset.id);
+});
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.appt[data-edit]')) { e.preventDefault(); openEditor(e.target.dataset.id); }
+});
+$('#search').addEventListener('input', e => { query = e.target.value; renderHome(); });
+
+/* ---------- today / morning screen ---------- */
+function todayTasks() {
+  const t = todayIso(), done = db.doneDays[t] || {}, offs = new Set(db.settings.offs);
+  const out = [];
+  for (const i of active()) {
+    if (isSnoozed(i)) continue;
+    if (i.type === 'appt') { if (i.date === t) out.push({ id: i.id, time: i.time, label: i.time ? timeStr(i.time) : 'طول اليوم', title: i.name, note: i.notes || '', kind: 'appt' }); continue; }
+    const d = daysLeft(i.date);
+    if (d < 0) out.push({ id: i.id, label: 'متأخر', title: 'تجديد ' + i.name, note: 'خلص ' + fmtDate(i.date) + (i.notes ? ' · ' + i.notes : ''), kind: 'late' });
+    else if (d <= 7 || (i.offs || []).includes(d) || offs.has(d)) out.push({ id: i.id, label: 'طول اليوم', title: i.name + (d === 0 ? ': آخر يوم النهارده' : ': باقي ' + nWithUnit(d)), note: i.notes || 'ابدأ جهّز ورق التجديد', kind: d <= 7 ? 'due' : 'soon' });
+  }
+  const rank = { late: 0, appt: 1, due: 2, soon: 3 };
+  out.sort((a, b) => rank[a.kind] - rank[b.kind] || (a.time || '').localeCompare(b.time || ''));
+  out.forEach(k => { k.done = !!done[k.id]; });
+  return out;
+}
+function openToday() {
+  renderToday();
+  const dlg = $('#todayDlg'); if (!dlg.open) dlg.showModal();
+}
+function renderToday() {
+  const tasks = todayTasks(), now = new Date();
+  $('#tdDate').textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  const n = tasks.length;
+  $('#tdHead').textContent = (now.getHours() < 12 ? 'صباح الخير' : 'مساء الخير') + '، ' + (n === 0 ? 'النهارده فاضي' : 'النهارده عندك ' + (n === 1 ? 'حاجة واحدة' : n === 2 ? 'حاجتين' : ar(n) + (n <= 10 ? ' حاجات' : ' حاجة')));
+  const doneN = tasks.filter(k => k.done).length;
+  $('#tdCount').textContent = n ? ar(doneN) + ' من ' + ar(n) : '٠';
+  const late = tasks.filter(k => k.kind === 'late');
+  $('#tdLate').innerHTML = late.length ? '<div class="late-box">' + (late.length === 1 ? esc(late[0].title.replace('تجديد ', '')) + ' متأخر، حطّيناه في أول القايمة' : ar(late.length) + ' حاجات متأخرة، حطّيناهم في أول القايمة') + '</div>' : '';
+  $('#tdLeadTxt').textContent = 'هيوصلك تنبيه قبل كل موعد بـ ' + ar(db.settings.lead) + ' دقيقة';
+  const nowMs = Date.now();
+  const nextId = (tasks.find(k => k.kind === 'appt' && !k.done && k.time && apptTime(db.items.find(i => i.id === k.id)) > nowMs) || {}).id;
+  $('#tdTasks').innerHTML = n ? tasks.map(k => {
+    const col = k.kind === 'late' || k.kind === 'due' ? 'var(--red)' : k.kind === 'soon' ? 'var(--amber)' : k.id === nextId ? 'var(--accent)' : 'var(--ink)';
+    return '<label class="task ' + (k.done ? 'done ' : '') + (k.id === nextId ? 'next' : '') + '"><span class="t" style="color:' + (k.done ? 'var(--sub)' : col) + '">' + esc(k.label) + '</span><input type="checkbox" data-task="' + esc(k.id) + '" ' + (k.done ? 'checked' : '') + '><span><span class="ti">' + esc(k.title) + '</span><br><small' + (k.id === nextId ? ' style="color:var(--accent)"' : '') + '>' + esc(k.id === nextId ? 'الجاي · ' + (k.note || '') : k.note) + '</small></span></label>';
+  }).join('') : '<p class="muted">مفيش مواعيد ولا تجديدات النهارده. يوم هادي!</p>';
+  $('#tdDaily').checked = db.settings.dailyScreen;
+  $('#tdDailyTxt').textContent = 'اعرض الشاشة دي كل يوم الساعة ' + timeStr(db.settings.morning);
+  // day arc 8am -> 8pm, right to left
+  const cx = 157, cy = 172, r = 145;
+  const pt = h => { const a = Math.PI * Math.min(Math.max(h - 8, 0), 12) / 12; return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
+  const arc = h => { const p = pt(h); return 'M ' + (cx + r) + ' ' + cy + ' A ' + r + ' ' + r + ' 0 0 0 ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1); };
+  const hNow = now.getHours() + now.getMinutes() / 60;
+  let s = '<path d="' + arc(20) + '" stroke="var(--line)" stroke-width="6"/>';
+  if (hNow > 8) s += '<path d="' + arc(hNow) + '" stroke="var(--accent)" stroke-width="6"/>';
+  tasks.filter(k => k.kind === 'appt' && k.time).forEach(k => {
+    const [h, m] = k.time.split(':').map(Number), p = pt(h + m / 60), past = h + m / 60 < hNow || k.done;
+    s += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="9" fill="' + (past ? 'var(--accent)' : 'var(--card)') + '" stroke="' + (past ? 'var(--accent)' : 'var(--sub)') + '" stroke-width="3"/>';
+  });
+  const sp = pt(hNow);
+  s += '<circle cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="16" fill="color-mix(in srgb,var(--amber) 30%,transparent)" stroke="none"/><circle cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="9" fill="var(--amber)" stroke="none"/>';
+  $('#tdArc').innerHTML = s;
+}
+$('#tdTasks').addEventListener('change', e => {
+  const id = e.target.dataset.task; if (!id) return;
+  const t = todayIso(); (db.doneDays[t] ||= {})[id] = e.target.checked; save(); renderToday(); renderNav();
+});
+$('#tdDaily').addEventListener('change', e => { db.settings.dailyScreen = e.target.checked; save(); });
+$('#tdLater').addEventListener('click', () => { db.morningSnooze = Date.now() + 2 * 3600e3; db.lastMorning = ''; save(); $('#todayDlg').close(); toast('هفتحلك الشاشة دي تاني بعد ساعتين'); });
+function maybeMorning() {
+  const s = db.settings, now = new Date(), t = todayIso();
+  const [h, m] = s.morning.split(':').map(Number);
+  const due = now.getHours() * 60 + now.getMinutes() >= h * 60 + m;
+  if (db.morningSnooze && Date.now() >= db.morningSnooze) { db.morningSnooze = 0; save(); openToday(); return; }
+  if (!s.dailyScreen || db.lastMorning === t || !due || db.morningSnooze) return;
+  db.lastMorning = t; save();
+  if (!db.items.length) return;
+  openToday();
+  const n = todayTasks().length;
+  if (document.hidden) notify('morning:' + t, 'صباح الخير، خطة النهارده جاهزة', n ? 'عندك ' + ar(n) + ' حاجات النهارده. اضغط تشوفهم.' : 'النهارده فاضي، مفيش حاجة مستعجلة.', {});
+}
+
+/* ---------- notifications ---------- */
+let swReg = null;
+async function notify(key, title, body, opt) {
+  $('#fab').classList.remove('ping'); void $('#fab').offsetWidth; $('#fab').classList.add('ping');
+  if (!('Notification' in window) || Notification.permission !== 'granted') { toast(title); return; }
+  const o = { body, tag: key, dir: 'rtl', lang: 'ar', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { id: opt.id || null }, requireInteraction: !!opt.urgent };
+  try {
+    if (swReg) await swReg.showNotification(title, { ...o, actions: opt.id ? [{ action: 'done', title: opt.appt ? 'تمام' : 'اتجددت' }, { action: 'snooze', title: 'فكّرني بكرة' }] : [] });
+    else new Notification(title, o);
+  } catch (e) { try { new Notification(title, o); } catch (e2) { toast(title); } }
+}
+function tick() {
+  const now = Date.now(), s = db.settings, t = todayIso();
+  const [ah, am] = s.alertTime.split(':').map(Number);
+  const at = d => { const x = parse(d); x.setHours(ah, am, 0, 0); return x.getTime(); };
+  const fire = (key, when, window, title, body, opt) => {
+    if (db.fired[key] || now < when || now > when + window) return;
+    db.fired[key] = now; notify(key, title, body, opt);
+  };
+  for (const i of active()) {
+    if (isSnoozed(i)) continue;
+    if (i.type === 'appt') {
+      if (i.time) {
+        const tt = apptTime(i);
+        fire(i.id + ':' + i.date + ':' + i.time + ':lead', tt - s.lead * 60e3, s.lead * 60e3 + 30 * 60e3,
+          i.name + ' الساعة ' + timeStr(i.time), (tt - now > 60e3 ? 'كمان ' + ar(Math.max(1, Math.round((tt - now) / 60e3))) + ' دقيقة' : 'دلوقتي') + (i.notes ? ' · ' + i.notes : ''), { id: i.id, appt: true, urgent: true });
+      }
+      for (const o of i.offs || []) fire(i.id + ':' + i.date + ':o' + o, at(addDays(i.date, -o)), 18 * 3600e3,
+        'فكّرني: ' + i.name + (o === 1 ? ' بكرة' : ' بعد ' + nWithUnit(o)), fmtDayMonth(i.date) + (i.time ? ' الساعة ' + timeStr(i.time) : ''), { id: i.id, appt: true });
+      continue;
+    }
+    const d = daysLeft(i.date);
+    if (d < 0) { fire(i.id + ':' + i.date + ':late:' + t, at(t), 18 * 3600e3, i.name + ' متأخر ' + nWithUnit(-d), 'خلص ' + fmtDate(i.date) + '. جدّده في أقرب وقت.', { id: i.id, urgent: true }); continue; }
+    for (const o of [...(i.offs || []), 0]) fire(i.id + ':' + i.date + ':o' + o, at(addDays(i.date, -o)), 18 * 3600e3,
+      i.name + (o === 0 ? ': آخر يوم النهارده' : ' هيخلص بعد ' + nWithUnit(o)), 'آخر يوم ' + fmtDayMonth(i.date) + '.' + (i.notes ? ' ' + i.notes : ''), { id: i.id, urgent: o <= 7 });
+  }
+  // prune old fired keys (60 days)
+  for (const k in db.fired) if (now - db.fired[k] > 60 * 864e5) delete db.fired[k];
+  for (const k in db.doneDays) if (k < addDays(t, -30)) delete db.doneDays[k];
+  save();
+  maybeMorning();
+  renderFab();
+}
+function notifUi() {
+  const ok = 'Notification' in window && Notification.permission === 'granted';
+  $('#notifSwitch').classList.toggle('on', ok);
+  $('#notifState').textContent = !('Notification' in window) ? 'المتصفح ده مش بيدعمها' : ok ? 'شغّالة · ملخص الصبح ' + timeStr(db.settings.morning) : Notification.permission === 'denied' ? 'مقفولة من إعدادات المتصفح' : 'دوس عشان تفعّلها';
+}
+async function askNotif() {
+  if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم الإشعارات'); return; }
+  if (Notification.permission === 'denied') { toast('الإشعارات مقفولة. افتحها من القفل اللي جنب العنوان في المتصفح'); return; }
+  const p = await Notification.requestPermission(); notifUi();
+  if (p === 'granted') toast('الإشعارات اشتغلت');
+}
+let askedSoft = false;
+function askNotifSoft() { if (!askedSoft && 'Notification' in window && Notification.permission === 'default') { askedSoft = true; toast('عايز التنبيهات توصلك على سطح المكتب؟', 'فعّلها', askNotif); } }
+$('#notifCard').addEventListener('click', askNotif);
+$('#askNotif').addEventListener('click', askNotif);
+$('#testNotif').addEventListener('click', () => notify('test:' + Date.now(), 'كده الإشعارات شغالة', 'هيوصلك تنبيه زي ده قبل كل ميعاد.', {}));
+$('#popFloat').addEventListener('click', popFloat);
+if (!('documentPictureInPicture' in window)) $('#popFloat').hidden = true;
+
+/* ---------- settings ---------- */
+function renderSettings() {
+  const s = db.settings;
+  $('#setMorning').value = s.morning; $('#setLead').value = s.lead; $('#setAlertTime').value = s.alertTime;
+  $('#setOffs').innerHTML = OFFS.map(o => '<button type="button" class="off ' + (s.offs.includes(o) ? 'on' : '') + '" data-soff="' + o + '">' + (s.offs.includes(o) ? '✓ ' : '') + (o === 1 ? 'يوم' : o === 7 ? 'أسبوع' : o === 30 ? 'شهر' : o === 60 ? 'شهرين' : o === 90 ? '٣ شهور' : ar(o) + ' ' + unit(o)) + '</button>').join('');
+  $$('#setTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === s.theme));
+  $('#usersLink').hidden = !(me && me.role === 'superadmin');
+}
+$('#setOffs').addEventListener('click', e => { const b = e.target.closest('[data-soff]'); if (!b) return; const o = +b.dataset.soff, s = db.settings; s.offs = s.offs.includes(o) ? s.offs.filter(x => x !== o) : [...s.offs, o].sort((a, c) => c - a); save(); renderSettings(); });
+$('#setTheme').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; db.settings.theme = b.dataset.v; save(); applyTheme(); renderSettings(); });
+$('#settingsForm').addEventListener('change', e => {
+  const s = db.settings;
+  if (e.target.id === 'setMorning' && e.target.value) { s.morning = e.target.value; db.lastMorning = db.lastMorning === todayIso() ? todayIso() : ''; }
+  if (e.target.id === 'setLead') s.lead = Math.max(0, Math.min(240, +e.target.value || 0));
+  if (e.target.id === 'setAlertTime' && e.target.value) s.alertTime = e.target.value;
+  save(); notifUi(); toast('اتحفظ');
+});
+$('#settingsForm').addEventListener('submit', e => e.preventDefault());
+const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+$('#exportJson').addEventListener('click', () => download(new Blob([JSON.stringify({ app: 'fakkarni', exported: new Date().toISOString(), items: db.items, settings: db.settings }, null, 1)], { type: 'application/json' }), 'فكرني-نسخة-' + todayIso() + '.json'));
+$('#importJson').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (!Array.isArray(d.items)) throw 0;
+    snapshot();
+    const ids = new Set(db.items.map(i => i.id));
+    const clean = d.items.filter(i => i && typeof i.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.date) && TYPES[i.type]).map(i => ({ ...i, id: ids.has(i.id) ? uid() : String(i.id || uid()), photo: false }));
+    db.items.push(...clean); save(); render(); toast('اترجّع ' + ar(clean.length) + ' عنصر', 'تراجع', undo);
+  } catch (err) { toast('الملف ده مش نسخة من فكّرني'); }
+});
+$('#exportXlsx').addEventListener('click', async () => {
+  try {
+    const X = await loadXLSX();
+    const rows = [['الاسم', 'النوع', 'تاريخ الانتهاء', 'الساعة', 'مدة التجديد (شهور)', 'ملاحظات']].concat(sorted(db.items).map(i => [i.name, TYPES[i.type].label, i.date, i.time || '', i.cycle || '', i.notes || '']));
+    const wb = X.utils.book_new(); const ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 28 }, { wch: 10 }, { wch: 14 }, { wch: 8 }, { wch: 16 }, { wch: 40 }];
+    X.utils.book_append_sheet(wb, ws, 'فكرني'); X.writeFile(wb, 'فكرني-' + todayIso() + '.xlsx');
+  } catch (e) { toast('محتاج إنترنت أول مرة عشان نجهّز ملفات الإكسل'); }
+});
+
+/* ---------- Excel import ---------- */
+let xlsxP = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return xlsxP ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+    s.onload = () => res(window.XLSX); s.onerror = () => { xlsxP = null; rej(new Error('load')); }; document.head.appendChild(s);
+  });
+}
+const FIELDS = [
+  ['name', 'الاسم', /اسم|البيان|المستند|الوصف|العنصر|name|title|item|document/i, true],
+  ['type', 'القسم', /نوع|قسم|تصنيف|type|category|kind/i],
+  ['date', 'تاريخ الانتهاء', /انتهاء|تاريخ|ميعاد|موعد|expir|date|due|end/i, true],
+  ['time', 'الساعة', /ساعة|الوقت|وقت|time|hour/i],
+  ['cycle', 'دورة التجديد', /تجديد|مدة|دورة|cycle|renew|period|every/i],
+  ['notes', 'ملاحظات', /ملاحظ|مسؤول|مسئول|تفاصيل|note|comment|owner|remark/i]
+];
+let imp = { step: 1 };
+const latin = s => String(s).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+function validYmd(y, m, d) { if (y < 100) y += 2000; const x = new Date(y, m - 1, d); return x.getFullYear() === y && x.getMonth() === m - 1 && x.getDate() === d && y > 1900 && y < 2200 ? iso(x) : null; }
+function parseDateCell(v) {
+  if (v === '' || v == null) return { err: 'مفيش تاريخ' };
+  if (v instanceof Date) return { v: iso(v) };
+  if (typeof v === 'number') { const p = window.XLSX && XLSX.SSF.parse_date_code(v); const r = p && validYmd(p.y, p.m, p.d); return r ? { v: r } : { err: 'تاريخ مش مفهوم' }; }
+  const s = latin(v).trim().replace(/[.\\]/g, '/');
+  let m = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (m) { const r = validYmd(+m[1], +m[2], +m[3]); return r ? { v: r } : { err: 'التاريخ ده مش موجود' }; }
+  m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (m) { const r = validYmd(+m[3], +m[2], +m[1]); return r ? { v: r } : { err: 'التاريخ ده مش موجود' }; }
+  return { err: 'تاريخ مش مفهوم' };
+}
+function parseTimeCell(v) {
+  if (v === '' || v == null) return '';
+  if (typeof v === 'number') { const mins = Math.round((v % 1) * 1440); return pad(Math.floor(mins / 60) % 24) + ':' + pad(mins % 60); }
+  const s = latin(v).trim(); const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*(ص|م|am|pm|a\.m|p\.m)?/i);
+  if (!m) return ''; let h = +m[1]; const mi = +(m[2] || 0);
+  if (m[3] && /م|pm|p\.m/i.test(m[3]) && h < 12) h += 12; if (m[3] && /ص|am|a\.m/i.test(m[3]) && h === 12) h = 0;
+  return h < 24 && mi < 60 ? pad(h) + ':' + pad(mi) : '';
+}
+function parseType(v, dflt) {
+  const s = String(v || '');
+  if (/رخص|ترخيص|تصريح|licen|permit/i.test(s)) return 'license';
+  if (/كارت|بطاق|كارنيه|كارنية|card|\bid\b/i.test(s)) return 'card';
+  if (/موعد|ميعاد|اجتماع|مقابلة|زيارة|appoint|meeting/i.test(s)) return 'appt';
+  if (/مستند|ورق|عقد|شهاد|سجل|doc|contract|certif/i.test(s)) return 'doc';
+  return dflt;
+}
+function parseCycle(v) {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v > 0 ? Math.round(v * 12) : 0;
+  const s = latin(v).trim();
+  if (/مش|لا|بدون|none|no/i.test(s) && !/\d/.test(s)) return 0;
+  const n = parseFloat(s) || (/سنتين|شهرين/.test(s) ? 2 : 1);
+  if (/شهر|اشهر|أشهر|شهور|month/i.test(s)) return Math.round(n);
+  if (/سن|عام|year|سنوي/i.test(s)) return Math.round(n * 12);
+  if (/^\d+(\.\d+)?$/.test(s)) return Math.round(parseFloat(s) * 12);
+  return null;
+}
+async function readFile(file) {
+  imp = { step: 1, loading: true }; renderImport();
+  try {
+    const X = await loadXLSX();
+    const wb = X.read(await file.arrayBuffer(), { cellDates: false });
+    imp = { step: 2, file: { name: file.name, size: file.size }, wb, sheet: wb.SheetNames[0], offs: [...db.settings.offs], dtype: 'doc', sync: true };
+    loadSheet();
+  } catch (e) {
+    imp = { step: 1, error: e && e.message === 'load' ? 'محتاج إنترنت أول مرة عشان نقرا ملفات الإكسل' : 'مقدرناش نقرا الملف ده. اتأكد إنه ملف إكسل (xlsx أو xls أو csv)' };
+  }
+  renderImport();
+}
+function loadSheet() {
+  const ws = imp.wb.Sheets[imp.sheet];
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  let hi = aoa.findIndex(r => r.filter(c => String(c).trim() !== '').length >= 2); if (hi < 0) hi = 0;
+  imp.headers = (aoa[hi] || []).map((h, k) => String(h).trim() || 'عمود ' + ar(k + 1));
+  imp.rows = aoa.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''));
+  imp.map = {}; const used = new Set();
+  for (const [key, , re] of FIELDS) {
+    let k = imp.headers.findIndex((h, j) => !used.has(j) && re.test(h));
+    if (key === 'date') { const cands = imp.headers.map((h, j) => j).filter(j => !used.has(j) && re.test(imp.headers[j])); k = cands.find(j => imp.rows.slice(0, 10).filter(r => !parseDateCell(r[j]).err).length >= 1) ?? k; }
+    if (k >= 0) { imp.map[key] = k; used.add(k); imp.auto = (imp.auto || 0) + 1; }
+  }
+}
+function buildRows() {
+  const m = imp.map, existing = new Set(db.items.map(i => i.name + '|' + i.date));
+  return imp.rows.map(r => {
+    const name = m.name != null ? String(r[m.name]).trim() : '';
+    const dt = m.date != null ? parseDateCell(r[m.date]) : { err: 'اختار عمود التاريخ' };
+    const type = m.type != null ? parseType(r[m.type], imp.dtype) : imp.dtype;
+    const cy = m.cycle != null ? parseCycle(r[m.cycle]) : null;
+    const err = !name ? 'مفيش اسم' : dt.err || null;
+    return { name, date: dt.v, type, cycle: type === 'appt' ? 0 : (cy == null ? 12 : cy), time: m.time != null ? parseTimeCell(r[m.time]) : '', notes: m.notes != null ? String(r[m.notes]).trim() : '', err, dup: !err && existing.has(name + '|' + dt.v) };
+  });
+}
+function renderImport() {
+  const st = imp.step;
+  $('#steps').innerHTML = ['رفع الملف', 'ربط الأعمدة', 'التنبيهات', 'مراجعة وحفظ'].map((l, k) => {
+    const n = k + 1, cls = st === 4 || n < st || (st >= 2 && n === 1) ? 'ok' : (st === 2 && n <= 4 ? 'on' : '');
+    return '<li class="' + cls + '">' + (cls === 'ok' ? svg('M5 12l5 5 9-10') : ar(n)) + ' ' + l + '</li>';
+  }).join('');
+  const body = $('#importBody');
+  if (st === 1) {
+    body.innerHTML = '<label class="drop" id="drop"><input type="file" id="xfile" accept=".xlsx,.xls,.csv,.ods" hidden>' + svg(ICO.xls) +
+      '<b>' + (imp.loading ? 'بنقرا الملف…' : 'اسحب ملف الإكسل هنا أو دوس تختاره') + '</b><span class="muted">xlsx أو xls أو csv. أول صف فيه أسماء الأعمدة، زي: الاسم، النوع، تاريخ الانتهاء، مدة التجديد، ملاحظات</span>' +
+      (imp.error ? '<span style="color:var(--red);font-weight:600">' + esc(imp.error) + '</span>' : '') + '</label>' +
+      '<div class="actions"><button type="button" class="btn ghost" id="tpl">' + svg('M12 3v12M7 10l5 5 5-5M4 21h16') + 'نزّل قالب إكسل جاهز</button></div>';
+    const drop = $('#drop');
+    $('#xfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) readFile(f); });
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+    $('#tpl').addEventListener('click', template);
+    return;
+  }
+  if (st === 4) {
+    body.innerHTML = '<div class="panel" style="text-align:center;padding:40px 20px"><h2 class="display" style="font-size:28px">اتضاف ' + ar(imp.added) + ' عنصر</h2><p class="muted">' +
+      (imp.skipped ? 'سيبنا ' + ar(imp.skipped) + ' صف فيهم غلط أو موجودين قبل كده. ' : '') + 'التنبيهات اتفعّلت، وكل حاجة هتظهر في شاشة الصبح يوم ميعادها.</p><div class="actions" style="justify-content:center"><a class="btn primary" href="#home">روح للرئيسية</a><button type="button" class="btn ghost" id="again">ارفع ملف تاني</button></div></div>';
+    $('#again').addEventListener('click', () => { imp = { step: 1 }; renderImport(); });
+    return;
+  }
+  const rows = buildRows(), good = rows.filter(r => !r.err && !r.dup), bad = rows.filter(r => r.err), dups = rows.filter(r => r.dup);
+  const hOpts = sel => '<option value="">ما تستخدمش</option>' + imp.headers.map((h, j) => '<option value="' + j + '"' + (sel === j ? ' selected' : '') + '>' + esc(h) + '</option>').join('');
+  const sample = j => { const r = imp.rows.find(r => String(r[j] ?? '').trim() !== ''); if (!r) return ''; const v = r[j]; return typeof v === 'number' && imp.map.date === j ? (parseDateCell(v).v ? fmtDate(parseDateCell(v).v) : v) : String(v).slice(0, 40); };
+  const soon = good.filter(r => r.type !== 'appt' && daysLeft(r.date) <= 30).length;
+  const pv = rows.slice(0, 8);
+  body.innerHTML = '<div class="imp"><div class="imp-main">' +
+    '<div class="row-between"><h2>كل حاجة في الملف تروح فين؟</h2><small>' + (imp.auto ? 'اتعرّفنا على ' + ar(imp.auto) + ' أعمدة لوحدنا، راجعهم بس' : 'اختار لكل خانة العمود بتاعها') + '</small></div>' +
+    '<div class="scroll"><table class="t map"><thead><tr><th scope="col" style="width:30%">الخانة في فكّرني</th><th scope="col" style="width:36%">عمود الإكسل</th><th scope="col" style="width:34%">مثال من الملف</th></tr></thead><tbody>' +
+    FIELDS.map(([k, l, , req]) => '<tr><td><b>' + l + '</b>' + (req ? ' <small style="color:var(--red)">مطلوب</small>' : '') + '</td><td><select data-map="' + k + '" aria-label="' + l + '">' + hOpts(imp.map[k]) + '</select></td><td class="muted">' + esc(imp.map[k] != null ? sample(imp.map[k]) : '') + '</td></tr>').join('') +
+    '</tbody></table></div>' +
+    '<div class="row-between" style="margin-top:10px"><h2>معاينة أول ' + ar(pv.length) + ' صفوف من ' + ar(rows.length) + '</h2>' + (bad.length ? '<small style="color:var(--red);font-weight:600">' + ar(bad.length) + ' صف محتاج تصليح في الملف</small>' : '<small style="color:var(--green);font-weight:600">كل الصفوف سليمة</small>') + '</div>' +
+    '<div class="scroll"><table class="t"><thead><tr><th scope="col">الاسم</th><th scope="col">القسم</th><th scope="col">التاريخ</th><th scope="col">التجديد</th><th scope="col">الحالة</th></tr></thead><tbody>' +
+    pv.map(r => {
+      const c = r.err ? 'var(--red)' : r.dup ? 'var(--sub)' : colorOf(r);
+      return '<tr class="' + (r.err ? 'bad' : '') + '"><td><b>' + esc(r.name || '—') + '</b></td><td>' + TYPES[r.type].label + '</td><td style="white-space:nowrap">' + (r.date ? fmtDate(r.date) + (r.time ? ' ' + timeStr(r.time) : '') : '—') + '</td><td>' + (r.type === 'appt' ? '—' : r.cycle ? 'كل ' + cycleLabel(r.cycle) : 'مش بيتجدد') + '</td><td><span class="pill" style="--c:' + c + '">' + esc(r.err || (r.dup ? 'موجود قبل كده' : leftText(r))) + '</span></td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    (bad.length > 0 && bad.some(b => !pv.includes(b)) ? '<details><summary class="muted" style="cursor:pointer">كل الصفوف اللي فيها مشكلة (' + ar(bad.length) + ')</summary><ul>' + bad.map(b => '<li>' + esc(b.name || 'صف من غير اسم') + ': ' + esc(b.err) + '</li>').join('') + '</ul></details>' : '') +
+    '</div><aside class="imp-side">' +
+    '<div class="filecard"><div class="xls">XLS</div><div style="flex:1"><b style="overflow-wrap:anywhere">' + esc(imp.file.name) + '</b><br><small>' + (imp.wb.SheetNames.length > 1 ? '<select id="sheetSel" aria-label="الشيت" style="height:32px;border-radius:8px;border:1px solid var(--line);background:var(--card)">' + imp.wb.SheetNames.map(n => '<option' + (n === imp.sheet ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select> · ' : 'شيت «' + esc(imp.sheet) + '» · ') + ar(rows.length) + ' صف · ' + ar(imp.headers.length) + ' أعمدة</small></div><button type="button" class="btn ghost" id="chg">غيّر</button></div>' +
+    '<div class="panel" style="display:flex;flex-direction:column;gap:14px"><h2>التنبيهات لكل الصفوف</h2>' +
+    '<div><small>فكّرني قبل الانتهاء بـ</small><div class="offs" id="impOffs" style="margin-top:8px">' + OFFS.map(o => '<button type="button" class="off ' + (imp.offs.includes(o) ? 'on' : '') + '" data-ioff="' + o + '">' + (imp.offs.includes(o) ? '✓ ' : '') + (o === 1 ? 'يوم' : o === 7 ? 'أسبوع' : o === 30 ? 'شهر' : o === 60 ? 'شهرين' : o === 90 ? '٣ شهور' : ar(o) + ' ' + unit(o)) + '</button>').join('') + '</div></div>' +
+    (imp.map.type == null ? '<label class="line"><span>القسم لكل الصفوف</span><select id="dtype" style="height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card)">' + ['doc', 'license', 'card', 'appt'].map(k => '<option value="' + k + '"' + (imp.dtype === k ? ' selected' : '') + '>' + TYPES[k].plural + '</option>').join('') + '</select></label>' : '') +
+    '<div class="line"><span>وقت التنبيه</span><b>' + timeStr(db.settings.alertTime) + '</b></div><small>تقدر تغيّره من الإعدادات</small></div>' +
+    '<div class="sum"><b>' + ar(good.length) + ' عنصر · ' + ar(good.length * (imp.offs.length + 1)) + ' تنبيه</b><small>' +
+    (soon ? ar(soon) + ' منهم هيخلصوا خلال شهر، وهيظهروا في شاشة الصبح. ' : '') + (dups.length ? 'هنسيب ' + ar(dups.length) + ' موجودين قبل كده. ' : '') + (bad.length ? 'و' + ar(bad.length) + ' فيهم غلط مش هيتضافوا.' : '') + '</small>' +
+    '<button type="button" class="btn primary big" id="doImport"' + (good.length ? '' : ' disabled') + '>استورد ' + ar(good.length) + ' عنصر</button></div>' +
+    '</aside></div>';
+  $$('[data-map]').forEach(s => s.addEventListener('change', () => { const v = s.value; if (v === '') delete imp.map[s.dataset.map]; else { for (const k in imp.map) if (imp.map[k] === +v) delete imp.map[k]; imp.map[s.dataset.map] = +v; } renderImport(); }));
+  $('#impOffs').addEventListener('click', e => { const b = e.target.closest('[data-ioff]'); if (!b) return; const o = +b.dataset.ioff; imp.offs = imp.offs.includes(o) ? imp.offs.filter(x => x !== o) : [...imp.offs, o].sort((a, c) => c - a); renderImport(); });
+  const ds = $('#dtype'); if (ds) ds.addEventListener('change', () => { imp.dtype = ds.value; renderImport(); });
+  const ss = $('#sheetSel'); if (ss) ss.addEventListener('change', () => { imp.sheet = ss.value; imp.auto = 0; loadSheet(); renderImport(); });
+  $('#chg').addEventListener('click', () => { imp = { step: 1 }; renderImport(); });
+  $('#doImport').addEventListener('click', () => {
+    snapshot();
+    good.forEach(r => db.items.push({ id: uid(), type: r.type, name: r.name.slice(0, 120), date: r.date, time: r.time, cycle: r.cycle, offs: r.type === 'appt' ? [1] : [...imp.offs], notes: r.notes.slice(0, 1000), source: imp.file.name }));
+    save(); imp = { step: 4, added: good.length, skipped: bad.length + dups.length }; render(); askNotifSoft();
+  });
+}
+async function template() {
+  try {
+    const X = await loadXLSX(); const y = new Date().getFullYear();
+    const ws = X.utils.aoa_to_sheet([
+      ['الاسم', 'النوع', 'تاريخ الانتهاء', 'الساعة', 'مدة التجديد', 'ملاحظات'],
+      ['رخصة المحل التجاري', 'رخصة', '22/12/' + y, '', 'سنة', 'التجديد من الحي'],
+      ['السجل التجاري', 'مستند', '05/01/' + (y + 1), '', '5 سنين', ''],
+      ['بطاقة الرقم القومي', 'كارت', '14/03/' + (y + 1), '', '7 سنين', ''],
+      ['مكتب التأمينات', 'موعد', '15/01/' + (y + 1), '2:00 م', '', 'خد معاك أصل البطاقة']
+    ]);
+    ws['!cols'] = [{ wch: 26 }, { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 30 }];
+    const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; X.utils.book_append_sheet(wb, ws, 'فكرني'); X.writeFile(wb, 'قالب-فكرني.xlsx');
+  } catch (e) { toast('محتاج إنترنت أول مرة عشان نجهّز القالب'); }
+}
+
+/* ---------- render all ---------- */
+function render() {
+  if (!me) return;
+  renderNav();
+  if (current === 'home') renderHome();
+  if (current === 'import') renderImport();
+  if (current === 'settings') renderSettings();
+  if (current === 'users') renderUsers();
+  if ($('#todayDlg').open) renderToday();
+  renderFab(); notifUi();
+}
+let rT; new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { if (current === 'home') renderTimeline(); }, 120); }).observe($('#main'));
+
+/* ---------- service worker & actions from notifications ---------- */
+function handleAction(act, id) {
+  if (!id) return;
+  if (act === 'done') markDone(id); else if (act === 'snooze') snooze(id); else if (act === 'open') openEditor(id);
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
+  navigator.serviceWorker.ready.then(r => { swReg = r; });
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'action') handleAction(e.data.act, e.data.id); });
+}
+const qs = new URLSearchParams(location.search);
+
+/* ---------- accounts (Firebase Auth + Firestore) ---------- */
+const DOMAIN = 'users.reminder.pinshti.com';     // usernames become <username>@this-domain for Firebase Auth
+const toEmail = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u + '@' + DOMAIN; };
+const validUser = u => /^[a-z0-9._-]{3,30}$/i.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u);
+let fb = null, auth = null, unsubs = [];
+const authEl = $('#auth');
+function authScreen(kind, msg) {
+  authEl.hidden = false; document.body.classList.add('locked');
+  $$('.auth-pane').forEach(p => { p.hidden = p.dataset.pane !== kind; });
+  const m = $('.auth-pane[data-pane="' + kind + '"] .auth-msg'); if (m) m.textContent = msg || '';
+  const f = $('.auth-pane[data-pane="' + kind + '"] input'); if (f) setTimeout(() => f.focus(), 30);
+}
+const authErr = e => {
+  const c = (e && e.code) || '';
+  if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return 'اسم المستخدم أو كلمة السر غلط';
+  if (/too-many-requests/.test(c)) return 'محاولات كتير، استنى شوية وجرّب تاني';
+  if (/network/.test(c)) return 'مفيش إنترنت';
+  if (/email-already-in-use/.test(c)) return 'اسم المستخدم ده موجود قبل كده';
+  if (/weak-password/.test(c)) return 'كلمة السر لازم تبقى ٦ حروف على الأقل';
+  if (/operation-not-allowed/.test(c)) return 'فعّل الدخول بالإيميل وكلمة السر في إعدادات Firebase';
+  if (/permission-denied/.test(c)) return 'مالكش صلاحية تعمل ده';
+  return 'حصلت مشكلة، جرّب تاني';
+};
+function initFirebase() {
+  const cfg = window.FAKKARNI_FIREBASE;
+  if (!cfg || !cfg.apiKey || !window.firebase) { authScreen('config'); return false; }
+  fb = firebase.initializeApp(cfg); auth = fb.auth(); fs = fb.firestore();
+  fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  return true;
+}
+async function onAuth(user) {
+  unsubs.forEach(u => u()); unsubs = []; me = null; userRef = null; synced = new Map(); db.items = [];
+  if (!user) {
+    const setup = await fs.doc('meta/setup').get().catch(() => null);
+    authScreen(setup && !setup.exists ? 'setup' : 'login');
+    return;
+  }
+  userRef = fs.collection('users').doc(user.uid);
+  let prof = null;
+  try { prof = await userRef.get(); } catch (e) { /* offline: use cache below */ }
+  if (!prof || !prof.exists) { authScreen('blocked', 'الحساب ده مش متسجل عند الأدمن. كلّم السوبر أدمن.'); userRef = null; return; }
+  const p = prof.data();
+  if (p.disabled) { authScreen('blocked', 'الحساب ده موقوف. كلّم السوبر أدمن.'); userRef = null; return; }
+  me = { uid: user.uid, username: p.username, displayName: p.displayName || p.username, role: p.role };
+  loadLocal(); if (p.settings) { db.settings = { ...defaults(), ...p.settings }; } syncedSettings = JSON.stringify(db.settings);
+  authEl.hidden = true; document.body.classList.remove('locked');
+  $('#meName').textContent = me.displayName; $('#meRole').textContent = me.role === 'superadmin' ? 'سوبر أدمن' : '@' + me.username;
+  $('#accName').textContent = me.displayName + ' (@' + me.username + ')';
+  applyTheme(); route();
+  unsubs.push(userRef.collection('items').onSnapshot(snap => {
+    db.items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    synced = new Map(db.items.map(i => [i.id, JSON.stringify(clean(i))]));
+    render();
+    if (!booted) { booted = true; tick(); if (qs.get('act')) { handleAction(qs.get('act'), qs.get('id')); history.replaceState(null, '', location.pathname + location.hash); } }
+  }, e => { console.error(e); toast('مقدرناش نجيب بياناتك من السيرفر'); }));
+  unsubs.push(userRef.onSnapshot(d => {
+    if (!d.exists || d.data().disabled) { auth.signOut(); return; }
+    const st = d.data().settings; if (st && JSON.stringify(st) !== syncedSettings) { db.settings = { ...defaults(), ...st }; syncedSettings = JSON.stringify(db.settings); applyTheme(); render(); }
+  }));
+  if (me.role === 'superadmin') unsubs.push(fs.collection('users').onSnapshot(snap => { allUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() })); if (current === 'users') renderUsers(); }));
+}
+let booted = false, allUsers = [];
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); const b = e.submitter; b.disabled = true;
+  try { await auth.signInWithEmailAndPassword(toEmail($('#lUser').value), $('#lPass').value); $('#lPass').value = ''; }
+  catch (err) { $('#loginForm .auth-msg').textContent = authErr(err); }
+  b.disabled = false;
+});
+$('#setupForm').addEventListener('submit', async e => {
+  e.preventDefault(); const msg = $('#setupForm .auth-msg');
+  const name = $('#sName').value.trim(), u = $('#sUser').value.trim().toLowerCase(), pw = $('#sPass').value;
+  if (!validUser(u)) { msg.textContent = 'اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام'; return; }
+  if (pw.length < 8) { msg.textContent = 'كلمة السر لازم تبقى ٨ حروف على الأقل'; return; }
+  if (pw !== $('#sPass2').value) { msg.textContent = 'كلمتين السر مش زي بعض'; return; }
+  const b = e.submitter; b.disabled = true;
+  try {
+    const cred = await auth.createUserWithEmailAndPassword(toEmail(u), pw);
+    const batch = fs.batch();
+    batch.set(fs.doc('meta/setup'), { superUid: cred.user.uid, at: Date.now() });
+    batch.set(fs.collection('users').doc(cred.user.uid), { username: u, displayName: name || u, role: 'superadmin', disabled: false, createdAt: Date.now(), settings: defaults() });
+    await batch.commit();
+    await onAuth(cred.user);
+  } catch (err) { msg.textContent = authErr(err); }
+  b.disabled = false;
+});
+$$('[data-logout]').forEach(b => b.addEventListener('click', () => { if (pip) pip.close(); auth && auth.signOut(); }));
+$$('.pw-eye').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.setAttribute('aria-pressed', i.type === 'text'); }));
+
+/* change own password */
+$('#pwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const cur = $('#pwOld').value, nw = $('#pwNew').value;
+  if (nw.length < 8) { toast('كلمة السر الجديدة لازم تبقى ٨ حروف على الأقل'); return; }
+  try {
+    const u = auth.currentUser;
+    await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, cur));
+    await u.updatePassword(nw); e.target.reset(); toast('كلمة السر اتغيّرت');
+  } catch (err) { toast(authErr(err)); }
+});
+
+/* super admin: users */
+function renderUsers() {
+  if (!me || me.role !== 'superadmin') { location.hash = '#home'; return; }
+  const list = allUsers.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  $('#usersCount').textContent = ar(list.length) + ' حساب';
+  $('#usersBody').innerHTML = list.map(u => '<tr data-uid="' + esc(u.uid) + '"><td><b>' + esc(u.displayName || u.username) + '</b></td><td dir="ltr" style="text-align:right">' + esc(u.username) + '</td><td>' +
+    (u.role === 'superadmin' ? '<span class="pill" style="--c:var(--accent)">سوبر أدمن</span>' : '<span class="pill" style="--c:var(--sub)">مستخدم</span>') + '</td><td>' +
+    (u.disabled ? '<span class="pill" style="--c:var(--red)">موقوف</span>' : '<span class="pill" style="--c:var(--green)">شغّال</span>') + '</td><td style="white-space:nowrap">' + (u.createdAt ? fmtDate(iso(new Date(u.createdAt))) : '') + '</td><td><div class="two-inline">' +
+    (u.uid === me.uid ? '<small>ده انت</small>' :
+      '<button type="button" class="btn ghost sm" data-u="toggle">' + (u.disabled ? 'فعّل' : 'وقّف') + '</button>' +
+      '<button type="button" class="btn ghost sm" data-u="role">' + (u.role === 'superadmin' ? 'خليه مستخدم' : 'خليه سوبر أدمن') + '</button>') + '</div></td></tr>').join('');
+}
+$('#usersBody').addEventListener('click', async e => {
+  const b = e.target.closest('[data-u]'); if (!b) return;
+  const uid = b.closest('tr').dataset.uid, u = allUsers.find(x => x.uid === uid); if (!u) return;
+  const patch = b.dataset.u === 'toggle' ? { disabled: !u.disabled } : { role: u.role === 'superadmin' ? 'user' : 'superadmin' };
+  try { await fs.collection('users').doc(uid).update(patch); toast('اتحفظ'); } catch (err) { toast(authErr(err)); }
+});
+$('#newUserForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#nuName').value.trim(), u = $('#nuUser').value.trim().toLowerCase(), pw = $('#nuPass').value, role = $('#nuRole').value;
+  if (!validUser(u)) { toast('اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام، أو إيميل'); return; }
+  if (pw.length < 8) { toast('كلمة السر لازم تبقى ٨ حروف على الأقل'); return; }
+  const b = e.submitter; b.disabled = true;
+  // a second app instance creates the account without signing the admin out
+  const sec = firebase.apps.find(a => a.name === 'creator') || firebase.initializeApp(window.FAKKARNI_FIREBASE, 'creator');
+  try {
+    const cred = await sec.auth().createUserWithEmailAndPassword(toEmail(u), pw);
+    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
+    await sec.auth().signOut();
+    e.target.reset(); toast('اتعمل حساب ' + (name || u) + '. ابعتله اسم المستخدم وكلمة السر');
+  } catch (err) { toast(authErr(err)); }
+  b.disabled = false;
+});
+
+/* ---------- start ---------- */
+applyTheme();
+setInterval(() => { if (me) tick(); }, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { tick(); render(); } });
+if (initFirebase()) auth.onAuthStateChanged(u => { onAuth(u).catch(err => { console.error(err); authScreen('login', authErr(err)); }); });
+})();

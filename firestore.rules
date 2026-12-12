@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function isActive() { return hasProfile() && profile().disabled != true; }
+    function isSuper() { return isActive() && profile().role == 'superadmin'; }
+
+    // Written once, by whoever creates the first (super admin) account.
+    match /meta/setup {
+      allow read: if true;
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/meta/setup)
+        && request.resource.data.superUid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isSuper());
+      allow create: if isSuper()
+        || (signedIn() && uid == request.auth.uid
+            && request.resource.data.role == 'superadmin'
+            && !exists(/databases/$(database)/documents/meta/setup)
+            && getAfter(/databases/$(database)/documents/meta/setup).data.superUid == request.auth.uid);
+      // users may only change their own settings; role/disabled are for super admins
+      allow update: if isSuper()
+        || (isActive() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settings', 'displayName']));
+      allow delete: if isSuper() && uid != request.auth.uid;
+
+      // each user's own reminders and document photos; nobody else (not even admins) can read them
+      match /items/{id} {
+        allow read, write: if isActive() && request.auth.uid == uid;
+      }
+      match /photos/{id} {
+        allow read, delete: if isActive() && request.auth.uid == uid;
+        allow create, update: if isActive() && request.auth.uid == uid
+          && request.resource.data.data is string && request.resource.data.data.size() < 950000;
+      }
+    }
+  }
+}
