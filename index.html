@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>فكّرني</title>
+<meta name="description" content="فكّرني: تذكير بالمواعيد وتجديد المستندات والكروت والتراخيص">
+<meta name="theme-color" content="#2F55E4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" aria-label="القائمة">
+    <a class="brand" href="#home">
+      <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+      فكّرني
+    </a>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="me-box"><span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg></span><span class="me-tx"><b id="meName"></b><small id="meRole"></small></span><button type="button" class="icon-btn" data-logout aria-label="خروج" title="خروج"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h12"/></svg></button></div>
+      <button class="notif-card" id="notifCard" type="button">
+        <span><b>إشعارات سطح المكتب</b><small id="notifState">…</small></span>
+        <span class="switch" id="notifSwitch" aria-hidden="true"></span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <!-- HOME -->
+    <section class="view" id="view-home">
+      <div class="topbar">
+        <div class="date" id="todayLabel"></div>
+        <div class="actions">
+          <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input id="search" type="search" placeholder="دوّر على مستند أو موعد" autocomplete="off"></label>
+          <a class="btn ghost hide-sm" href="#import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>رفع إكسل</a>
+          <button class="btn primary hide-sm" type="button" data-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
+        </div>
+      </div>
+      <h1 id="headline">صباح الخير</h1>
+
+      <section class="panel timeline-panel" id="timelinePanel">
+        <div class="row-between">
+          <h2>الـ ٩٠ يوم الجايين</h2>
+          <div id="lateChip"></div>
+        </div>
+        <div class="timeline" id="timeline"></div>
+      </section>
+
+      <div class="split">
+        <section class="grow">
+          <div class="chips" id="chips"></div>
+          <div class="cards" id="cards"></div>
+        </section>
+        <section class="panel soft appts">
+          <h2>مواعيد النهارده</h2>
+          <div id="appts"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- IMPORT -->
+    <section class="view" id="view-import" hidden>
+      <a class="crumb" href="#home">الرئيسية ‹ استيراد</a>
+      <h1>اعمل تنبيهاتك من ملف إكسل</h1>
+      <ol class="steps" id="steps"></ol>
+      <div id="importBody"></div>
+    </section>
+
+    <!-- USERS (super admin) -->
+    <section class="view" id="view-users" hidden>
+      <div class="row-between"><h1>المستخدمين</h1><small id="usersCount"></small></div>
+      <div class="imp">
+        <div class="imp-main">
+          <div class="scroll"><table class="t">
+            <thead><tr><th scope="col">الاسم</th><th scope="col">اسم المستخدم</th><th scope="col">الصلاحية</th><th scope="col">الحالة</th><th scope="col">اتعمل</th><th scope="col"><span class="sr">إجراءات</span></th></tr></thead>
+            <tbody id="usersBody"></tbody>
+          </table></div>
+          <p class="hint">كل مستخدم بيشوف المواعيد والمستندات بتاعته بس. الحساب الموقوف مبيقدرش يدخل. لو حد نسي كلمة السر، وقّف حسابه واعمله حساب جديد، أو غيّرها من لوحة Firebase.</p>
+        </div>
+        <form class="panel imp-side form-plain" id="newUserForm" autocomplete="off">
+          <h2>حساب جديد</h2>
+          <label class="field"><span>الاسم</span><input id="nuName" maxlength="60" placeholder="مثلاً: منى أحمد"></label>
+          <label class="field"><span>اسم المستخدم</span><input id="nuUser" required maxlength="60" dir="ltr" placeholder="mona" autocapitalize="off" spellcheck="false"></label>
+          <label class="field"><span>كلمة السر</span><span class="pw"><input id="nuPass" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="اظهر كلمة السر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button></span></label>
+          <label class="field"><span>الصلاحية</span><select id="nuRole"><option value="user">مستخدم</option><option value="superadmin">سوبر أدمن</option></select></label>
+          <button type="submit" class="btn primary big">اعمل الحساب</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings" hidden>
+      <h1>الإعدادات</h1>
+      <form class="settings" id="settingsForm">
+        <fieldset class="panel">
+          <legend>شاشة الصبح</legend>
+          <label class="line"><span>اعرض شاشة النهارده كل يوم الساعة</span><input type="time" id="setMorning"></label>
+          <label class="line"><span>التنبيه قبل المواعيد بـ (دقيقة)</span><input type="number" id="setLead" min="0" max="240" step="5"></label>
+        </fieldset>
+        <fieldset class="panel">
+          <legend>التنبيهات الافتراضية للمستندات</legend>
+          <div class="offs" id="setOffs"></div>
+          <label class="line"><span>وقت تنبيهات التجديد</span><input type="time" id="setAlertTime"></label>
+        </fieldset>
+        <fieldset class="panel">
+          <legend>الشكل</legend>
+          <div class="seg" id="setTheme">
+            <button type="button" data-v="auto">زي الجهاز</button><button type="button" data-v="light">فاتح</button><button type="button" data-v="dark">غامق</button>
+          </div>
+        </fieldset>
+        <fieldset class="panel">
+          <legend>الإشعارات والزرار العائم</legend>
+          <button type="button" class="btn ghost" id="askNotif">فعّل إشعارات سطح المكتب</button>
+          <button type="button" class="btn ghost" id="testNotif">جرّب إشعار</button>
+          <button type="button" class="btn ghost" id="popFloat">طلّع الزرار العائم فوق كل البرامج</button>
+          <p class="hint" id="floatHint">الزرار العائم فوق كل البرامج شغال على Chrome وEdge في الكمبيوتر. الإشعارات بتوصل والبرنامج مفتوح أو متسطّب وشغال في الخلفية.</p>
+        </fieldset>
+        <fieldset class="panel">
+          <legend>حسابي</legend>
+          <p class="hint" id="accName"></p>
+          <div class="two">
+            <label class="field"><span>كلمة السر الحالية</span><input id="pwOld" type="password" autocomplete="current-password" form="pwForm"></label>
+            <label class="field"><span>كلمة السر الجديدة</span><input id="pwNew" type="password" minlength="8" autocomplete="new-password" form="pwForm"></label>
+          </div>
+          <button type="submit" class="btn ghost" form="pwForm">غيّر كلمة السر</button>
+          <a class="btn ghost" href="#users" id="usersLink" hidden>إدارة المستخدمين</a>
+          <button type="button" class="btn danger" data-logout>خروج</button>
+        </fieldset>
+        <fieldset class="panel">
+          <legend>نسخة احتياطية</legend>
+          <button type="button" class="btn ghost" id="exportJson">نزّل نسخة من بياناتك</button>
+          <label class="btn ghost file-btn">رجّع نسخة<input type="file" id="importJson" accept="application/json,.json" hidden></label>
+          <button type="button" class="btn ghost" id="exportXlsx">صدّر كل حاجة لإكسل</button>
+          <p class="hint">بياناتك متخزنة في حسابك ومتزامنة بين أجهزتك، ومحدش غيرك يقدر يشوفها.</p>
+        </fieldset>
+      </form>
+    </section>
+  </main>
+</div>
+
+<nav class="tabbar" id="tabbar" aria-label="التنقل"></nav>
+
+<!-- Floating alert button -->
+<div class="fab-wrap" id="fabWrap">
+  <div class="fab-panel" id="fabPanel" hidden>
+    <div class="row-between"><b class="display">محتاجين انتباهك</b><small id="fabTime"></small></div>
+    <div id="fabList"></div>
+    <div class="two">
+      <a class="btn primary" href="#today" id="fabToday">خطة النهارده</a>
+      <button class="btn ghost" type="button" data-add>إضافة سريعة</button>
+    </div>
+  </div>
+  <button class="fab" id="fab" type="button" aria-label="التنبيهات" aria-expanded="false">
+    <svg class="i-bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    <svg class="i-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    <span class="badge" id="fabBadge" hidden></span>
+  </button>
+</div>
+
+<!-- Item editor -->
+<dialog class="sheet" id="editor">
+  <form method="dialog" id="itemForm" class="form">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="row-between">
+      <h2 class="display" id="editorTitle">إضافة جديدة</h2>
+      <button class="icon-btn" type="button" data-close aria-label="قفل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="seg" id="fType" role="radiogroup" aria-label="النوع"></div>
+    <label class="field"><span>الاسم</span><input id="fName" required maxlength="120" placeholder="مثلاً: رخصة المحل التجاري"></label>
+    <div class="two">
+      <label class="field"><span id="fDateLabel">تاريخ الانتهاء</span><input id="fDate" type="date" required></label>
+      <label class="field" id="fTimeWrap"><span>الساعة</span><input id="fTime" type="time"></label>
+      <label class="field" id="fCycleWrap"><span>بيتجدد كل</span>
+        <select id="fCycle">
+          <option value="0">مش بيتجدد</option><option value="1">شهر</option><option value="3">٣ شهور</option><option value="6">٦ شهور</option>
+          <option value="12">سنة</option><option value="24">سنتين</option><option value="36">٣ سنين</option><option value="60">٥ سنين</option>
+          <option value="84">٧ سنين</option><option value="120">١٠ سنين</option>
+        </select></label>
+    </div>
+    <div class="hint strong" id="fLeft"></div>
+    <div class="field"><span>فكّرني قبلها بـ</span><div class="offs" id="fOffs"></div></div>
+    <div class="field"><span>صورة المستند</span>
+      <div class="photo-row">
+        <img id="fPhotoPrev" alt="صورة المستند" hidden>
+        <label class="photo-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span id="fPhotoTxt">صوّر أو ارفع صورة</span><input id="fPhoto" type="file" accept="image/*" capture="environment" hidden></label>
+        <button type="button" class="btn ghost" id="fPhotoDel" hidden>شيل الصورة</button>
+      </div>
+    </div>
+    <label class="field"><span>ملاحظات</span><textarea id="fNotes" rows="2" maxlength="1000"></textarea></label>
+    <div class="two">
+      <button type="button" class="btn danger" id="fDelete" hidden>امسح</button>
+      <button type="submit" class="btn primary big" id="fSave">احفظ وفعّل التنبيهات</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Today / morning screen -->
+<dialog class="today" id="todayDlg">
+  <div class="today-win">
+    <div class="today-bar">
+      <span class="mini-brand"><span class="logo sm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg></span>فكّرني · ملخص الصبح</span>
+      <button class="icon-btn" type="button" data-close aria-label="قفل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="today-body">
+      <section class="today-side">
+        <div class="date" id="tdDate"></div>
+        <h1 id="tdHead"></h1>
+        <div class="arc"><svg id="tdArc" viewBox="0 0 314 190" aria-hidden="true"></svg>
+          <span class="arc-l r">٨ ص</span><span class="arc-l l">٨ م</span>
+          <div class="arc-mid"><b id="tdCount"></b><small>خلصت</small></div>
+        </div>
+        <div id="tdLate"></div>
+      </section>
+      <section class="today-list">
+        <div class="row-between"><h2>خطة النهارده</h2><small class="muted" id="tdLeadTxt"></small></div>
+        <div id="tdTasks"></div>
+      </section>
+    </div>
+    <div class="today-foot">
+      <label class="check"><input type="checkbox" id="tdDaily"> <span id="tdDailyTxt"></span></label>
+      <div class="two-inline">
+        <button class="btn ghost" type="button" id="tdLater">فكّرني بعد ساعتين</button>
+        <button class="btn primary" type="button" data-close>تمام، يلا بينا</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<form id="pwForm" hidden></form>
+
+<!-- Login / first-run setup -->
+<div class="auth" id="auth">
+  <div class="auth-card">
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>فكّرني</div>
+
+    <form class="auth-pane form-plain" data-pane="login" id="loginForm" hidden>
+      <h1>أهلاً بيك</h1>
+      <p class="hint">ادخل باسم المستخدم وكلمة السر اللي اداهوملك الأدمن</p>
+      <label class="field"><span>اسم المستخدم</span><input id="lUser" required dir="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>كلمة السر</span><span class="pw"><input id="lPass" type="password" required autocomplete="current-password"><button type="button" class="pw-eye" aria-label="اظهر كلمة السر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button></span></label>
+      <p class="auth-msg" role="alert"></p>
+      <button type="submit" class="btn primary big">دخول</button>
+    </form>
+
+    <form class="auth-pane form-plain" data-pane="setup" id="setupForm" hidden>
+      <h1>أول مرة؟ اعمل حساب السوبر أدمن</h1>
+      <p class="hint">الحساب ده هو اللي هيعمل حسابات باقي المستخدمين. الشاشة دي بتظهر مرة واحدة بس.</p>
+      <label class="field"><span>الاسم</span><input id="sName" maxlength="60"></label>
+      <label class="field"><span>اسم المستخدم</span><input id="sUser" required dir="ltr" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="admin"></label>
+      <div class="two">
+        <label class="field"><span>كلمة السر</span><input id="sPass" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label class="field"><span>أكّدها</span><input id="sPass2" type="password" required minlength="8" autocomplete="new-password"></label>
+      </div>
+      <p class="auth-msg" role="alert"></p>
+      <button type="submit" class="btn primary big">اعمل الحساب وادخل</button>
+    </form>
+
+    <div class="auth-pane" data-pane="blocked" hidden>
+      <h1>مش قادرين ندخلك</h1>
+      <p class="auth-msg"></p>
+      <button type="button" class="btn ghost" data-logout>رجوع لشاشة الدخول</button>
+    </div>
+
+    <div class="auth-pane" data-pane="config" hidden>
+      <h1>البرنامج لسه مش متوصّل بالسيرفر</h1>
+      <p class="hint">لازم تحط إعدادات مشروع Firebase في ملف firebase-config.js. الخطوات مكتوبة في ملف README.</p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
