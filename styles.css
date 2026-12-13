@@ -7,6 +7,7 @@
   --card-sh:0 8px 24px rgba(30,41,99,.07);
   --shadow:0 20px 50px rgba(30,41,99,.16);
   --grad:linear-gradient(135deg,#4F7CFF,#7C5CFF);
+  --gold:#C9A24A;--gold2:#F3D98B;--grid:rgba(17,24,39,.06);
   --c-license:#8B5CF6;--c-card:#06B6D4;--c-doc:#F59E0B;--c-appt:#EC4899;
 }
 :root[data-theme=dark]{
@@ -15,12 +16,13 @@
   --accent:#8C9CFF;--on:#fff;--red:#FF6B6B;--amber:#FB923C;--yellow:#FACC15;--green:#34D399;--desk:#05070D;
   --glass:rgba(255,255,255,.05);--track:rgba(255,255,255,.08);
   --glow1:rgba(91,108,255,.32);--glow2:rgba(34,211,238,.18);
-  --card-sh:none;
+  --card-sh:0 0 #0000;
+  --gold:#D4AF37;--gold2:#F7E08F;--grid:rgba(255,255,255,.05);
   --shadow:0 20px 50px rgba(0,0,0,.5);
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:radial-gradient(900px 700px at 22% -10%,var(--glow1),transparent 65%),radial-gradient(800px 700px at 80% 115%,var(--glow2),transparent 65%),var(--bg);background-attachment:fixed;color:var(--ink);font:15px/1.5 "IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+body{background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/32px 32px,radial-gradient(900px 700px at 22% -10%,var(--glow1),transparent 65%),radial-gradient(800px 700px at 80% 115%,var(--glow2),transparent 65%),var(--bg);background-attachment:fixed;color:var(--ink);font:15px/1.5 "IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
 h1,h2,.display{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;letter-spacing:-.01em}
 h1{margin:0;font-size:clamp(26px,3.2vw,40px);line-height:1.15;font-weight:600;text-wrap:balance}
 h2{margin:0;font-size:17px;font-weight:600}
@@ -292,7 +294,7 @@ dialog::backdrop{background:rgba(10,14,22,.55)}
 
 /* auth */
 body.locked{overflow:hidden}
-.auth{position:fixed;inset:0;z-index:80;background:radial-gradient(700px 600px at 20% 0%,var(--glow1),transparent 65%),radial-gradient(700px 600px at 85% 100%,rgba(219,39,119,.18),transparent 65%),var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.auth{position:fixed;inset:0;z-index:80;background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/32px 32px,radial-gradient(700px 600px at 20% 0%,var(--glow1),transparent 65%),radial-gradient(700px 600px at 85% 100%,rgba(219,39,119,.18),transparent 65%),var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .auth-card{width:min(440px,100%);background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:18px}
 .auth-card .brand{padding:0}
 .auth-pane{display:flex;flex-direction:column;gap:14px}
@@ -341,3 +343,26 @@ body.locked{overflow:hidden}
   .appts{max-width:none;position:static;order:-1;flex:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* gold frames */
+.card,.panel,.side,.stat,.plan,.fab-panel,.auth-card,.today-win,.form,.empty{border:1px solid transparent!important;background-clip:padding-box}
+.card,.panel,.side,.fab-panel,.auth-card,.empty{box-shadow:0 0 0 1px var(--gold),var(--card-sh)}
+.card:hover{box-shadow:0 0 0 1.5px var(--gold2),0 0 18px color-mix(in srgb,var(--gold) 35%,transparent)}
+.card.hot{box-shadow:0 0 0 1.5px var(--gold),0 0 14px color-mix(in srgb,var(--gold) 25%,transparent)}
+.stat,.plan{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold2) 70%,transparent)}
+.hero{box-shadow:0 0 0 1.5px var(--gold),0 20px 50px rgba(91,60,255,.3)}
+.today-win,.form{box-shadow:0 0 0 1px var(--gold),var(--shadow)}
+
+/* company (Pinshti) */
+.co{display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 14%,transparent),transparent);box-shadow:0 0 0 1px var(--gold)}
+.co img{width:52px;height:52px;border-radius:50%;background:#fff;flex:none;object-fit:contain;box-shadow:0 0 0 2px var(--gold)}
+.co-tx{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.co-tx b{font:700 16px/1.6 "Readex Pro",sans-serif;padding-bottom:2px;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+.co-tx small{font-size:11px;letter-spacing:.02em}
+.co-tel{display:flex;flex-direction:column;margin-top:2px}
+.co-tel a{font:600 13px "Readex Pro",sans-serif;color:var(--ink);text-align:end;white-space:nowrap}
+.co-tel a:hover{color:var(--gold)}
+.co-foot{display:none}
+.co-auth{order:9}
+.auth-card{display:flex}
+@media (max-width:760px){.co-foot{display:flex;justify-content:center}.co-foot .co-tel{flex-direction:row;gap:12px}}
