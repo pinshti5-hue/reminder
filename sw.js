@@ -1,5 +1,5 @@
 // Fakkarni service worker: offline app shell + notification actions.
-const CACHE = 'fakkarni-v1';
+const CACHE = 'fakkarni-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', e => {
