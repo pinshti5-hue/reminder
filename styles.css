@@ -341,3 +341,13 @@ body.locked{overflow:hidden}
   .appts{max-width:none;position:static;order:-1;flex:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* import: fix problem rows inline */
+.fixp{display:flex;flex-direction:column;gap:10px}
+.fixrow{display:grid;grid-template-columns:minmax(110px,max-content) minmax(160px,1fr) 170px minmax(0,max-content) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.fixrow input{height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:15px;width:100%}
+.fixrow input:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
+.fixrow .raw{white-space:nowrap}
+.fixrow.skipped{opacity:.55}
+.fixrow .pill{justify-self:start}
+@media (max-width:760px){.fixrow{grid-template-columns:1fr 1fr}.fixrow input[data-f=name]{grid-column:1/-1}}
