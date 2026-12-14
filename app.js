@@ -155,10 +155,11 @@ function route() {
   let h = location.hash.slice(1) || 'home';
   if (h === 'today') { openToday(); history.replaceState(null, '', '#home'); h = 'home'; }
   if (h.startsWith('type-')) { filter = h.slice(5); h = 'home'; }
-  if (!['home', 'import', 'settings', 'users'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
+  if (!['home', 'import', 'settings', 'users', 'support'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
   $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + h; });
   current = h;
   render();
+  if (h === 'support') supMarkRead();
   window.scrollTo(0, 0);
 }
 let current = 'home';
@@ -172,6 +173,7 @@ function renderNav() {
     ['#today', 'النهارده', ICO.sun, todayTasks().filter(t => !t.done).length || '', false, '#F59E0B'],
     ...['appt', 'doc', 'card', 'license'].map(k => ['#type-' + k, TYPES[k].plural, TYPES[k].d, counts[k] || '', current === 'home' && filter === k, KC[k]]),
     ['#import', 'رفع إكسل', ICO.xls, '', current === 'import', '#10B981'],
+    ['#support', me && me.role === 'superadmin' ? 'صندوق الدعم' : 'الدعم الفني', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8.5 11h.01M12 11h.01M15.5 11h.01', supBadge() || '', current === 'support', '#E9B949'],
     ['#settings', 'الإعدادات', ICO.gear, '', current === 'settings', '#64748B'],
     ...(me && me.role === 'superadmin' ? [['#users', 'المستخدمين', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', allUsers.length || '', current === 'users', '#22C55E']] : [])
   ];
@@ -890,6 +892,7 @@ function render() {
   if (current === 'import') renderImport();
   if (current === 'settings') renderSettings();
   if (current === 'users') renderUsers();
+  if (current === 'support') renderSupport();
   if ($('#todayDlg').open) renderToday();
   renderFab(); notifUi();
 }
@@ -1008,6 +1011,7 @@ async function onAuth(user) {
     if (!d.exists || d.data().disabled) { auth.signOut(); return; }
     const st = d.data().settings; if (st && JSON.stringify(st) !== syncedSettings) { db.settings = { ...defaults(), ...st }; syncedSettings = JSON.stringify(db.settings); applyTheme(); render(); }
   }));
+  supStart();
   if (me.role === 'superadmin') unsubs.push(fs.collection('resetRequests').onSnapshot(snap => { const n0 = resetReqs.length; resetReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderResetReqs(); if (resetReqs.length > n0 && booted) toast('فيه طلب «نسيت كلمة السر» جديد', 'شوفه', () => { location.hash = '#users'; }); }, () => {}));
   if (me.role === 'superadmin') unsubs.push(fs.collection('users').onSnapshot(snap => { allUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() })); if (current === 'users') renderUsers(); }));
 }
@@ -1172,6 +1176,112 @@ $('#resetReqs').addEventListener('click', e => {
   if (s) { const q = resetReqs.find(x => x.id === s.closest('[data-rid]').dataset.rid), u = q && allUsers.find(x => x.username === q.username); if (u) openReset(u, q.phone); return; }
 });
 $('#resetReqs').addEventListener('click', e => { const b = e.target.closest('[data-rdone]'); if (!b) return; fs.collection('resetRequests').doc(b.closest('[data-rid]').dataset.rid).delete().catch(err => toast(authErr(err))); });
+
+/* support chat: replies always appear as «الدعم الفني · بي نشتي»; who answered is never stored */
+const SUP_FAQ = [
+  ['إزاي أرفع ملف إكسل؟', 'من «رفع إكسل» في القايمة اختار الملف. البرنامج بيتعرّف على الأعمدة لوحده (الاسم، التاريخ، النوع…)، راجعها ودوس «استورد». ولو فيه صف فيه غلط تقدر تصلّحه من نفس الشاشة.'],
+  ['نسيت كلمة السر', 'من شاشة الدخول دوس «نسيت كلمة السر؟» واكتب اسمك ورقم الواتساب، وهنبعتلك كلمة سر جديدة على واتساب. أول ما تدخل بيها هيطلب منك تغيّرها.'],
+  ['التنبيهات مش بتوصل', 'افتح «الإعدادات» وشغّل «إشعارات سطح المكتب»، ولو المتصفح سألك اختار «Allow». على الموبايل ضيف البرنامج للشاشة الرئيسية من قايمة المتصفح علشان التنبيهات تشتغل أحسن.'],
+  ['إزاي أفتح بالبصمة؟', 'من «الإعدادات» ← «حسابي» ← «الدخول بالبصمة أو الوش» ← «فعّل». بعد كده كل ما تفتح البرنامج على الجهاز ده هيطلب البصمة أو الوش.'],
+  ['كلّم حد من الدعم', null]
+];
+let supMsgs = [], supLocal = [], supThreads = [], supSel = null, supSelMsgs = [], supUnsub = null, supInit = false, supSeenAdmin = {};
+const supRef = uid => fs.collection('support').doc(uid);
+function supBadge() {
+  if (!me) return 0;
+  if (me.role === 'superadmin') return supThreads.filter(t => t.unreadAdmin).length;
+  const t = supThreads[0]; return t && t.unreadUser ? 1 : 0;
+}
+function supNotify(text) {
+  toast(text, 'افتح', () => { location.hash = '#support'; });
+  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('فكّرني · الدعم الفني', { body: text, icon: 'icons/pinshti.png' }); } catch (e) {}
+}
+function supStart() {
+  supMsgs = []; supLocal = []; supThreads = []; supSel = null; supSelMsgs = []; supInit = false;
+  if (me.role === 'superadmin') {
+    unsubs.push(fs.collection('support').onSnapshot(snap => {
+      const prev = new Set(supThreads.filter(t => t.unreadAdmin).map(t => t.id + t.lastAt));
+      supThreads = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.lastAt || 0) - (x.lastAt || 0));
+      if (supInit && supThreads.some(t => t.unreadAdmin && !prev.has(t.id + t.lastAt) && !(current === 'support' && supSel === t.id))) supNotify('رسالة جديدة في صندوق الدعم');
+      supInit = true; renderNav(); if (current === 'support') renderSupport();
+    }, () => {}));
+  } else {
+    unsubs.push(supRef(me.uid).onSnapshot(d => {
+      const was = supThreads[0]; supThreads = d.exists ? [{ id: d.id, ...d.data() }] : [];
+      const t = supThreads[0];
+      if (t && t.unreadUser && supInit && (!was || was.lastAt !== t.lastAt) && current !== 'support') supNotify('رد جديد من الدعم الفني');
+      supInit = true; renderNav(); if (current === 'support') { renderSupport(); supMarkRead(); }
+    }, () => {}));
+    unsubs.push(supRef(me.uid).collection('msgs').onSnapshot(snap => {
+      supMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => x.at - y.at);
+      if (current === 'support') renderSupport();
+    }, () => {}));
+  }
+}
+function supMarkRead() {
+  if (!me) return;
+  if (me.role === 'superadmin') { const t = supThreads.find(x => x.id === supSel); if (t && t.unreadAdmin) supRef(t.id).update({ unreadAdmin: false }).catch(() => {}); }
+  else { const t = supThreads[0]; if (t && t.unreadUser) supRef(me.uid).update({ unreadUser: false }).catch(() => {}); }
+}
+const supTime = at => { const d = new Date(at), t = d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); return iso(d) === todayIso() ? t : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' · ' + t; };
+const supBubble = (m, adminView) => {
+  const mine = adminView ? m.from === 'support' : m.from === 'user';
+  const isSup = m.from === 'support' || m.from === 'bot';
+  return '<div class="bub ' + (mine ? 'me' : 'them') + (isSup ? ' sup-side' : '') + (m.from === 'bot' ? ' bot' : '') + '">' +
+    (isSup && !adminView ? '<img src="icons/pinshti.png" alt="" class="bub-av" width="30" height="30">' : '') +
+    '<div><p>' + esc(m.text).replace(/\n/g, '<br>') + '</p><small>' + (m.at ? supTime(m.at) : '') + (m.from === 'bot' ? ' · رد تلقائي' : '') + '</small></div></div>';
+};
+function renderSupport() {
+  if (!me) return;
+  const admin = me.role === 'superadmin';
+  $('#supList').hidden = !admin; $('#supWrap').classList.toggle('admin', admin);
+  $('#supWa').hidden = admin; $('#supFaq').hidden = admin;
+  if (admin) {
+    $('#supList').innerHTML = '<h2>صندوق الدعم</h2>' + (supThreads.length ? supThreads.map(t =>
+      '<button type="button" class="sup-th' + (t.id === supSel ? ' on' : '') + (t.unreadAdmin ? ' new' : '') + '" data-th="' + esc(t.id) + '"><span class="av">' + esc((t.name || t.username || '؟').trim().charAt(0)) + '</span><span class="tx"><b>' + esc(t.name || t.username || '') + '</b><small>' + esc((t.lastFrom === 'support' ? 'أنت: ' : '') + (t.lastText || '')) + '</small></span><em>' + (t.lastAt ? supTime(t.lastAt) : '') + '</em></button>').join('')
+      : '<p class="hint">لسه مفيش رسايل من العملاء.</p>');
+    const t = supThreads.find(x => x.id === supSel);
+    $('#supTitle').textContent = t ? (t.name || t.username) : 'اختار محادثة';
+    $('#supSub').textContent = t ? '@' + (t.username || '') + ' · ردودك بتظهر باسم «الدعم الفني · بي نشتي»' : 'ردودك بتظهر للعميل باسم «الدعم الفني · بي نشتي» ولوجو الشركة بس';
+    $('#supMsgs').innerHTML = t ? supSelMsgs.map(m => supBubble(m, true)).join('') : '<div class="sup-empty">اختار محادثة من القايمة</div>';
+    $('#supForm').hidden = !t;
+  } else {
+    $('#supTitle').textContent = 'الدعم الفني · بي نشتي'; $('#supSub').textContent = 'متاحين ونرد عليك في أقرب وقت'; $('#supForm').hidden = false;
+    const hello = { from: 'bot', text: 'أهلاً ' + (me.displayName || '') + ' 👋\nإحنا الدعم الفني بتاع بي نشتي. اختار سؤال من تحت أو اكتب مشكلتك، وهنرد عليك هنا.', at: 0 };
+    const all = [...supMsgs, ...supLocal].sort((x, y) => x.at - y.at);
+    $('#supMsgs').innerHTML = supBubble(hello) + all.map(m => supBubble(m)).join('');
+    $('#supFaq').innerHTML = SUP_FAQ.map((f, i) => '<button type="button" class="chip" data-faq="' + i + '">' + f[0] + '</button>').join('');
+  }
+  const box = $('#supMsgs'); box.scrollTop = box.scrollHeight;
+}
+$('#supFaq').addEventListener('click', e => {
+  const b = e.target.closest('[data-faq]'); if (!b) return; const f = SUP_FAQ[+b.dataset.faq];
+  if (!f[1]) { $('#supText').value = 'محتاج أكلم حد من الدعم بخصوص: '; $('#supText').focus(); return; }
+  const now = Date.now(); supLocal.push({ from: 'user', text: f[0], at: now, local: true }, { from: 'bot', text: f[1] + '\n\nلو لسه محتاج مساعدة اكتبلنا هنا.', at: now + 1 });
+  renderSupport();
+});
+$('#supList').addEventListener('click', e => {
+  const b = e.target.closest('[data-th]'); if (!b) return; supSel = b.dataset.th; supSelMsgs = [];
+  if (supUnsub) supUnsub();
+  supUnsub = supRef(supSel).collection('msgs').onSnapshot(snap => { supSelMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => x.at - y.at); if (current === 'support') renderSupport(); }, () => {});
+  unsubs.push(() => { if (supUnsub) supUnsub(); supUnsub = null; });
+  renderSupport(); supMarkRead(); $('#supText').focus();
+});
+$('#supText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#supForm').requestSubmit(); } });
+$('#supForm').addEventListener('submit', async e => {
+  e.preventDefault(); const text = $('#supText').value.trim(); if (!text || !me) return;
+  const admin = me.role === 'superadmin', uid = admin ? supSel : me.uid; if (!uid) return;
+  const at = Date.now(); $('#supText').value = '';
+  try {
+    await supRef(uid).collection('msgs').add({ from: admin ? 'support' : 'user', text: text.slice(0, 2000), at });
+    const head = { lastAt: at, lastText: text.slice(0, 120), lastFrom: admin ? 'support' : 'user' };
+    if (admin) await supRef(uid).update({ ...head, unreadUser: true, unreadAdmin: false });
+    else {
+      await supRef(uid).set({ ...head, name: me.displayName || '', username: me.username || '', unreadAdmin: true, unreadUser: false });
+      if (!supMsgs.some(m => m.from === 'support') && !supLocal.some(m => m.ack)) { supLocal.push({ from: 'bot', text: 'وصلت رسالتك ✓ هنرد عليك هنا في أقرب وقت، وهيجيلك تنبيه أول ما نرد.', at: at + 1, ack: true }); renderSupport(); }
+    }
+  } catch (err) { $('#supText').value = text; toast(authErr(err)); }
+});
 
 /* first login: the temporary password must be replaced */
 function npCheck() {

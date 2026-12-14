@@ -25,6 +25,30 @@ service cloud.firestore {
       allow read, delete: if isSuper();
     }
 
+    // support chat: a user talks only to "support"; replies never record which super admin wrote them
+    match /support/{uid} {
+      allow read: if isActive() && (request.auth.uid == uid || isSuper());
+      function ownWrite() {
+        return isActive() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'username', 'lastAt', 'lastText', 'lastFrom', 'unreadAdmin', 'unreadUser'])
+          && request.resource.data.lastFrom == 'user';
+      }
+      allow create: if isSuper() || ownWrite();
+      // the user may also just mark the support reply as read
+      allow update: if isSuper() || ownWrite()
+        || (isActive() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadUser'])
+            && request.resource.data.unreadUser == false);
+      match /msgs/{id} {
+        allow read: if isActive() && (request.auth.uid == uid || isSuper());
+        allow create: if isActive()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+          && request.resource.data.at is int
+          && ((request.auth.uid == uid && request.resource.data.from == 'user') || (isSuper() && request.resource.data.from == 'support'));
+      }
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isSuper());
       allow create: if isSuper()

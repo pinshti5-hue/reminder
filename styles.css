@@ -497,3 +497,48 @@ body.locked{overflow:hidden}
 #rpCheck:empty{display:none}
 #rpDone{display:flex;flex-direction:column;gap:12px}
 #rpDone[hidden]{display:none}
+/* support chat */
+.sup{display:grid;grid-template-columns:1fr;gap:16px;height:calc(100vh - 140px);min-height:520px}
+.sup.admin{grid-template-columns:320px 1fr}
+.sup-list{display:flex;flex-direction:column;gap:6px;overflow:auto;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--line)}
+.sup-list h2{margin:4px 4px 8px}
+.sup-th{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;border:1px solid transparent;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.sup-th:hover,.sup-th.on{background:var(--glass);border-color:var(--line)}
+.sup-th .av{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#F472B6,#F97316)}
+.sup-th .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.sup-th .tx small{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sup-th em{font-style:normal;font-size:11px;color:var(--sub);white-space:nowrap}
+.sup-th.new b::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-inline-start:6px;vertical-align:middle}
+.sup-chat{display:flex;flex-direction:column;gap:10px;min-height:0;padding:0!important;overflow:hidden}
+.sup-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 14%,transparent),transparent)}
+.sup-head>div{display:flex;flex-direction:column;line-height:1.4}
+.sup-head small{color:var(--sub);font-size:12px}
+.sup-logo{position:relative;flex:none}
+.sup-logo img{width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #E9C66A;object-fit:contain}
+.sup-logo i{position:absolute;bottom:1px;left:1px;width:12px;height:12px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 2px var(--card)}
+.sup-msgs{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.bub{display:flex;gap:8px;align-items:flex-end;max-width:78%;animation:rise .25s ease both}
+.bub.them{align-self:flex-start}
+.bub.me{align-self:flex-end;flex-direction:row-reverse}
+.bub-av{width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #E9C66A;flex:none;object-fit:contain}
+.bub>div{padding:10px 14px;border-radius:18px;line-height:1.7}
+.bub.them>div{background:var(--glass);border:1px solid var(--line);border-start-start-radius:6px}
+.bub.sup-side>div{background:color-mix(in srgb,var(--gold) 12%,var(--card));border-color:color-mix(in srgb,var(--gold) 45%,transparent)}
+.bub.me>div{background:linear-gradient(135deg,#4F7CFF,#8B5CF6);color:#fff;border-end-end-radius:6px}
+.bub.me.sup-side>div{background:linear-gradient(135deg,#D9B45A,#B8892B);color:#1F1604}
+.bub p{margin:0;font-size:14.5px;white-space:normal;overflow-wrap:anywhere}
+.bub small{display:block;font-size:11px;opacity:.7;margin-top:2px}
+.sup-empty{margin:auto;color:var(--sub)}
+.sup-faq{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px}
+.sup-faq[hidden]{display:none}
+.sup-faq .chip{--c:#E9B949}
+.sup-send{display:flex;gap:8px;padding:0 18px;align-items:flex-end}
+.sup-send[hidden]{display:none}
+.sup-send textarea{flex:1;resize:none;min-height:46px;max-height:140px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--glass);color:inherit;font:inherit;font-size:15px}
+.sup-send .btn{width:48px;height:46px;padding:0;display:grid;place-items:center;border-radius:14px}
+.sup-send .btn svg{width:20px;height:20px;transform:scaleX(-1)}
+.sup-wa{display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 0 14px;color:#22C55E;font-size:13px;font-weight:600;text-decoration:none}
+.sup-wa[hidden]{display:none}
+.sup-wa svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+@media (max-width:760px){.sup,.sup.admin{grid-template-columns:1fr;height:calc(100vh - 170px)}.sup.admin .sup-list{max-height:200px}.bub{max-width:88%}}
+.sup.admin .sup-logo{display:none}

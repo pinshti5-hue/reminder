@@ -87,6 +87,19 @@
     </section>
 
     <!-- USERS (super admin) -->
+    <section class="view" id="view-support" hidden>
+      <div class="sup" id="supWrap">
+        <aside class="sup-list" id="supList" hidden></aside>
+        <div class="sup-chat panel">
+          <header class="sup-head"><span class="sup-logo"><img src="icons/pinshti.png" alt="" width="44" height="44"><i aria-hidden="true"></i></span><div><b id="supTitle">الدعم الفني · بي نشتي</b><small id="supSub">متاحين ونرد عليك في أقرب وقت</small></div></header>
+          <div class="sup-msgs" id="supMsgs" aria-live="polite"></div>
+          <div class="sup-faq" id="supFaq"></div>
+          <form class="sup-send" id="supForm" autocomplete="off"><textarea id="supText" rows="1" maxlength="2000" placeholder="اكتب رسالتك…" aria-label="رسالتك"></textarea><button type="submit" class="btn primary" aria-label="ابعت"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7z"/></svg></button></form>
+          <a class="sup-wa" id="supWa" href="https://wa.me/201206020017" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6L3 21z"/><path d="M8.5 9.5c.5 2.5 2.5 4.5 5 5l1.3-1.3 2 1-.5 1.5c-3.8.3-8.3-4.2-8-8l1.5-.5 1 2z"/></svg>أو كلّمنا على واتساب</a>
+        </div>
+      </div>
+    </section>
+
     <section class="view" id="view-users" hidden>
       <div class="row-between"><h1>المستخدمين</h1><small id="usersCount"></small></div>
       <div class="imp">
@@ -152,6 +165,7 @@
           </div>
           <button type="submit" class="btn ghost" form="pwForm">غيّر كلمة السر</button>
           <div class="bio-set" id="bioSet" hidden><span class="bio-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a8 8 0 0 1-1.2 4.2M8.5 8.5A5 5 0 0 1 17 12v1.5M7 12a5 5 0 0 1 .4-2M16.6 17a11 11 0 0 0 .4-2M4.5 9A8 8 0 0 1 19.6 8M3.5 14.5A11 11 0 0 0 4 12M9 21c.8-1.2 1.4-2.5 1.7-4"/></svg></span><div><b>الدخول بالبصمة أو الوش</b><small id="bioTxt">افتح البرنامج على الجهاز ده بـ Face ID أو البصمة بدل كلمة السر</small></div><button type="button" class="btn ghost sm" id="bioBtn">فعّل</button></div>
+          <a class="btn ghost" href="#support">الدعم الفني</a>
           <a class="btn ghost" href="#users" id="usersLink" hidden>إدارة المستخدمين</a>
           <button type="button" class="btn danger" data-logout>خروج</button>
         </fieldset>
