@@ -25,7 +25,9 @@ service cloud.firestore {
       // users may only change their own settings; role/disabled are for super admins
       allow update: if isSuper()
         || (isActive() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settings', 'displayName']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settings', 'displayName', 'mustChangePw', 'pwChangedAt'])
+            // a user can only clear the change-password flag, never set it
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['mustChangePw']) || request.resource.data.mustChangePw == false));
       allow delete: if isSuper() && uid != request.auth.uid;
 
       // each user's own reminders and document photos; nobody else (not even admins) can read them

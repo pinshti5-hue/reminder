@@ -60,6 +60,7 @@
       <div class="split">
         <section class="grow">
           <div class="sec-head"><h2>محتاجين انتباهك</h2><div class="chips" id="chips"></div></div>
+          <div class="when-bar" id="whenBar" hidden></div>
           <div class="cards" id="cards"></div>
           <section class="panel timeline-panel" id="timelinePanel">
             <div class="row-between">
@@ -100,10 +101,17 @@
           <h2>حساب جديد</h2>
           <label class="field"><span>الاسم</span><input id="nuName" maxlength="60" placeholder="مثلاً: منى أحمد"></label>
           <label class="field"><span>اسم المستخدم</span><input id="nuUser" required maxlength="60" dir="ltr" placeholder="mona" autocapitalize="off" spellcheck="false"></label>
-          <label class="field"><span>كلمة السر</span><span class="pw"><input id="nuPass" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="اظهر كلمة السر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button></span></label>
+          <label class="field"><span>كلمة سر مؤقتة <small class="muted">هيغيّرها أول ما يدخل</small></span><span class="pw gen"><input id="nuPass" type="text" required minlength="8" autocomplete="off" dir="ltr" spellcheck="false"><button type="button" class="pw-eye" id="nuGen" aria-label="اعمل كلمة سر جديدة" title="اعمل كلمة سر جديدة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></button></span></label>
+          <label class="field"><span>موبايل واتساب <small class="muted">اختياري</small></span><input id="nuPhone" type="tel" dir="ltr" inputmode="tel" maxlength="20" placeholder="01xxxxxxxxx" autocomplete="off"></label>
           <label class="field"><span>الصلاحية</span><select id="nuRole"><option value="user">مستخدم</option><option value="superadmin">سوبر أدمن</option></select></label>
           <button type="submit" class="btn primary big">اعمل الحساب</button>
         </form>
+        <section class="panel imp-side nu-done" id="nuDone" hidden aria-live="polite">
+          <div class="nu-ok"><span aria-hidden="true">✓</span><div><h2 id="nuDoneT"></h2><small>ابعتله البيانات دي. أول ما يدخل هيطلب منه يغيّر كلمة السر.</small></div></div>
+          <pre class="nu-msg" id="nuMsg" dir="rtl"></pre>
+          <a class="btn big wa" id="nuWa" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.6-4.8A8.5 8.5 0 1 1 8 19.6L3 21z"/><path d="M8.5 9.5c.5 2.5 2.5 4.5 5 5l1.3-1.3 2 1-.5 1.5c-3.8.3-8.3-4.2-8-8l1.5-.5 1 2z"/></svg>ابعت على واتساب</a>
+          <div class="two-inline"><button type="button" class="btn ghost" id="nuCopy">انسخ الرسالة</button><button type="button" class="btn ghost" id="nuAgain">اعمل حساب تاني</button></div>
+        </section>
       </div>
     </section>
 
@@ -206,6 +214,7 @@
       </div>
     </div>
     <label class="field"><span>ملاحظات</span><textarea id="fNotes" rows="2" maxlength="1000"></textarea></label>
+    <div class="dupw" id="fDup" hidden role="alert"><span class="dupw-ic" aria-hidden="true">!</span><div class="dupw-b"><b id="fDupTx"></b><small>تحب تحدّث ميعاده ولا تضيفه كبند جديد؟</small><div class="dupw-a"><button type="button" class="btn primary sm" data-dup="upd">حدّث ميعاد القديم</button><button type="button" class="btn ghost sm" data-dup="new">ضيفه جديد</button><button type="button" class="btn ghost sm" data-dup="open">افتح القديم</button></div></div></div>
     <div class="two">
       <button type="button" class="btn danger" id="fDelete" hidden>امسح</button>
       <button type="submit" class="btn primary big" id="fSave">احفظ وفعّل التنبيهات</button>
@@ -296,6 +305,18 @@
       <button type="submit" class="btn primary big">اعمل الحساب وادخل</button>
     </form>
 
+    <form class="auth-pane form-plain" data-pane="newpw" id="npForm" hidden>
+      <h1>اختار كلمة سر جديدة</h1>
+      <p class="hint">دي أول مرة تدخل. كلمة السر اللي وصلتك مؤقتة، اختار واحدة جديدة محدش يعرفها غيرك.</p>
+      <input type="text" id="npUser" autocomplete="username" hidden>
+      <label class="field"><span>كلمة السر الجديدة</span><span class="pw"><input id="npNew" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="pw-eye" aria-label="اظهر كلمة السر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button></span></label>
+      <label class="field"><span>اكتبها تاني</span><input id="npNew2" type="password" required minlength="8" autocomplete="new-password"></label>
+      <ul class="np-rules" id="npRules"><li data-r="len">٨ حروف على الأقل</li><li data-r="mix">فيها حروف وأرقام</li><li data-r="same">مختلفة عن المؤقتة</li><li data-r="match">الاتنين زي بعض</li></ul>
+      <p class="auth-msg" role="alert"></p>
+      <button type="submit" class="btn primary big">احفظ وادخل</button>
+      <button type="button" class="btn ghost" data-logout>خروج</button>
+    </form>
+
     <div class="auth-pane" data-pane="blocked" hidden>
       <h1>مش قادرين ندخلك</h1>
       <p class="auth-msg"></p>
@@ -310,6 +331,12 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div class="upd" id="updBar" role="status" aria-live="polite" hidden>
+  <span class="upd-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg></span>
+  <span class="upd-tx"><b>فيه تحديث جديد للبرنامج</b><small>حدّث علشان تاخد آخر نسخة</small></span>
+  <button type="button" class="btn primary sm" id="updGo">حدّث دلوقتي</button>
+  <button type="button" class="icon-btn" id="updLater" aria-label="بعدين"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
