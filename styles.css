@@ -429,3 +429,17 @@ body.locked{overflow:hidden}
 .when-bar button{margin-inline-start:auto;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:inherit;cursor:pointer;font:inherit;font-size:13px}
 .when-bar button svg{width:14px;height:14px}
 @media (max-width:760px){.cards{grid-template-columns:1fr}.card{gap:10px}.card .btns .b1{width:36px;padding:0;font-size:16px}.card .btns .b1 .tx{display:none}.card .big-n{min-width:52px}}
+/* duplicate names */
+.dupw{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,#F59E0B 12%,transparent);border:1px solid color-mix(in srgb,#F59E0B 50%,transparent);animation:rise .3s ease both}
+.dupw-ic{width:30px;height:30px;border-radius:10px;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#F59E0B,#F97316)}
+.dupw-b{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.dupw-b small{color:var(--sub)}
+.dupw-a{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.samep{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.samerow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--line);flex-wrap:wrap}
+.sm-n{flex:1;min-width:160px;display:flex;flex-direction:column;line-height:1.5}
+.sm-n small{color:var(--sub)}
+.sm-n small b{color:var(--gold2,var(--gold))}
+.seg{display:flex;padding:3px;border-radius:12px;background:var(--track);gap:2px}
+.seg button{height:32px;padding:0 12px;border:0;border-radius:9px;background:none;color:var(--sub);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--card);color:var(--text,inherit);font-weight:700;box-shadow:0 0 0 1.4px #E9C66A}
