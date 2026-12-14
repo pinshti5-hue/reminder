@@ -17,8 +17,9 @@ service cloud.firestore {
 
     // "forgot password" requests: anyone may leave one, only the super admin reads or clears them
     match /resetRequests/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['username', 'at'])
+      allow create: if request.resource.data.keys().hasOnly(['username', 'phone', 'at'])
         && request.resource.data.username is string
+        && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 20))
         && request.resource.data.username.size() >= 3 && request.resource.data.username.size() <= 60
         && request.resource.data.at is int;
       allow read, delete: if isSuper();

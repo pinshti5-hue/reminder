@@ -1105,6 +1105,7 @@ $('#bioBtn').addEventListener('click', async () => {
 /* forgot password: e-mail accounts get a reset link, username accounts ask the super admin */
 $('#forgotLink').addEventListener('click', () => { $('#fgUser').value = $('#lUser').value; authScreen('forgot'); });
 $('#fgBack').addEventListener('click', () => authScreen('login'));
+$('#fgUser').addEventListener('input', () => { const v = $('#fgUser').value; $('#fgPhoneF').hidden = v.includes('@') && !v.endsWith('@' + DOMAIN); });
 $('#forgotForm').addEventListener('submit', async e => {
   e.preventDefault(); const msg = $('#forgotForm .auth-msg'), raw = $('#fgUser').value.trim().toLowerCase(), b = e.submitter; if (b) b.disabled = true;
   msg.classList.remove('good');
@@ -1113,9 +1114,10 @@ $('#forgotForm').addEventListener('submit', async e => {
       await auth.sendPasswordResetEmail(raw).catch(err => { if (!/user-not-found|invalid-email/.test(err.code || '')) throw err; });
       msg.textContent = 'لو الإيميل ده عليه حساب، هيوصله لينك تغيّر منه كلمة السر. بص في الـ Spam كمان.';
     } else {
-      const u = cleanUser(raw.replace('@' + DOMAIN, ''));
+      const u = cleanUser(raw.replace('@' + DOMAIN, '')), ph = waPhone($('#fgPhone').value);
       if (u.length < 3) { msg.textContent = 'اكتب اسم المستخدم صح'; return; }
-      await fs.collection('resetRequests').add({ username: u, at: Date.now() });
+      if (!ph) { msg.textContent = 'اكتب رقم موبايلك اللي عليه واتساب'; $('#fgPhone').focus(); return; }
+      await fs.collection('resetRequests').add({ username: u, phone: ph, at: Date.now() });
       msg.textContent = 'طلبك وصل للأدمن، وهيبعتلك كلمة سر جديدة على واتساب.';
     }
     msg.classList.add('good');
@@ -1126,10 +1128,49 @@ let resetReqs = [];
 function renderResetReqs() {
   const box = $('#resetReqs'); if (!box) return; box.hidden = !resetReqs.length; if (!resetReqs.length) return;
   box.innerHTML = '<div class="row-between"><h2>طلبات «نسيت كلمة السر» <em>' + ar(resetReqs.length) + '</em></h2></div>' +
-    '<p class="hint">على الخطة المجانية مش بنقدر نغيّر كلمة سر حد من هنا. اعمله حساب جديد بإيميله الحقيقي علشان بعد كده يغيّرها بنفسه، أو كلّمه يفتكرها.</p>' +
+    (window.FAKKARNI_RESET_API ? '<p class="hint">اتأكد إن الرقم مطابق، وبعدين دوس «ابعت كلمة سر جديدة».</p>' : '<p class="hint">إعادة كلمة السر لسه مش متوصلة. كمّل خطوات Cloudflare علشان تقدر تبعت كلمة سر جديدة من هنا.</p>') +
     resetReqs.slice().sort((x, y) => y.at - x.at).map(q => { const u = allUsers.find(x => x.username === q.username);
-      return '<div class="req" data-rid="' + esc(q.id) + '"><span class="req-ic">!</span><div><b>' + esc(u ? (u.displayName || u.username) : q.username) + '</b>' + (u ? ' <small dir="ltr">' + esc(q.username) + '</small>' : '') + '<small>' + (u ? '' : ' · مفيش حساب بالاسم ده') + ' · ' + new Date(q.at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) + '</small></div><button type="button" class="btn ghost sm" data-rdone>تمام، اتحلّت</button></div>'; }).join('');
+      return '<div class="req" data-rid="' + esc(q.id) + '"><span class="req-ic">!</span><div><b>' + esc(u ? (u.displayName || u.username) : q.username) + '</b>' + (u ? ' <small dir="ltr">' + esc(q.username) + '</small>' : '') + '<small>' + (u ? '' : ' · مفيش حساب بالاسم ده') + ' · ' + new Date(q.at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) + '</small>' + (u ? phoneCheck(u, q.phone) : '') + '</div>' +
+      (u && window.FAKKARNI_RESET_API ? '<button type="button" class="btn primary sm" data-rsend>ابعت كلمة سر جديدة</button>' : '') + '<button type="button" class="btn ghost sm" data-rdone>تمام، اتحلّت</button></div>'; }).join('');
 }
+function phoneCheck(u, ph) {
+  const saved = waPhone(u.phone || ''), asked = waPhone(ph || '');
+  if (!asked) return '<span class="pc warn">مكتبش رقم</span>';
+  if (!saved) return '<span class="pc warn">مفيش رقم محفوظ للحساب · كتب <b dir="ltr">' + esc(asked) + '</b></span>';
+  return saved === asked ? '<span class="pc ok">✓ الرقم مطابق</span>' : '<span class="pc bad">✗ الرقم مش هو · كتب <b dir="ltr">' + esc(asked) + '</b></span>';
+}
+let rpUser = null, rpPhone = '';
+function openReset(u, phone) {
+  rpUser = u; rpPhone = waPhone(u.phone || '') || waPhone(phone || '');
+  $('#rpTitle').textContent = 'كلمة سر جديدة لـ ' + (u.displayName || u.username);
+  $('#rpCheck').innerHTML = phone !== undefined ? phoneCheck(u, phone) : '';
+  $('#rpAsk').hidden = false; $('#rpDone').hidden = true; $('#rpErr').textContent = ''; $('#rpGo').disabled = false;
+  const d = $('#rpDlg'); if (!d.open) d.showModal();
+}
+const resetErr = c => ({ 'no-api': 'إعادة كلمة السر لسه مش متوصلة بـ Cloudflare', forbidden: 'مالكش صلاحية تعمل ده', unauthenticated: 'ادخل تاني وجرّب', 'not-found': 'الحساب ده مش موجود', 'not-configured': 'الـ Worker ناقصه المفتاح أو الإعدادات' })[c] || 'حصلت مشكلة، جرّب تاني';
+async function resetPassword(uid) {
+  const api = window.FAKKARNI_RESET_API; if (!api) throw { code: 'no-api' };
+  const t = await auth.currentUser.getIdToken();
+  const res = await fetch(api, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.password) throw { code: j.error || 'server' };
+  return j.password;
+}
+const rpLink = () => { $('#rpWa').href = 'https://wa.me/' + waPhone($('#rpPhone').value) + '?text=' + encodeURIComponent($('#rpMsg').textContent); };
+$('#rpGo').addEventListener('click', async () => {
+  if (!rpUser) return; $('#rpGo').disabled = true; $('#rpErr').textContent = '';
+  try {
+    const pw = await resetPassword(rpUser.uid), who = rpUser.displayName || rpUser.username;
+    $('#rpMsg').textContent = 'أهلاً ' + who + ' 👋\nدي كلمة سر جديدة لبرنامج فكّرني.\n\nادخل من اللينك ده:\n' + location.origin + '\n\nاسم المستخدم:\n' + rpUser.username + '\n\nكلمة السر المؤقتة:\n' + pw + '\n\nأول ما تدخل هيطلب منك تختار كلمة سر جديدة.';
+    $('#rpPhone').value = rpPhone; rpLink(); $('#rpAsk').hidden = true; $('#rpDone').hidden = false; $('#rpWa').focus();
+  } catch (err) { $('#rpErr').textContent = resetErr(err && err.code); $('#rpGo').disabled = false; }
+});
+$('#rpPhone').addEventListener('input', rpLink);
+$('#rpCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#rpMsg').textContent); toast('الرسالة اتنسخت'); } catch (e) { toast('مقدرناش ننسخ، علّم على الرسالة وانسخها'); } });
+$('#resetReqs').addEventListener('click', e => {
+  const s = e.target.closest('[data-rsend]');
+  if (s) { const q = resetReqs.find(x => x.id === s.closest('[data-rid]').dataset.rid), u = q && allUsers.find(x => x.username === q.username); if (u) openReset(u, q.phone); return; }
+});
 $('#resetReqs').addEventListener('click', e => { const b = e.target.closest('[data-rdone]'); if (!b) return; fs.collection('resetRequests').doc(b.closest('[data-rid]').dataset.rid).delete().catch(err => toast(authErr(err))); });
 
 /* first login: the temporary password must be replaced */
@@ -1179,11 +1220,13 @@ function renderUsers() {
     (u.disabled ? '<span class="pill" style="--c:var(--red)">موقوف</span>' : u.mustChangePw ? '<span class="pill" style="--c:#F59E0B">لسه ما دخلش</span>' : '<span class="pill" style="--c:var(--green)">شغّال</span>') + '</td><td style="white-space:nowrap">' + (u.createdAt ? fmtDate(iso(new Date(u.createdAt))) : '') + '</td><td><div class="two-inline">' +
     (u.uid === me.uid ? '<small>ده انت</small>' :
       '<button type="button" class="btn ghost sm" data-u="toggle">' + (u.disabled ? 'فعّل' : 'وقّف') + '</button>' +
+      (window.FAKKARNI_RESET_API ? '<button type="button" class="btn ghost sm" data-u="reset">كلمة سر جديدة</button>' : '') +
       '<button type="button" class="btn ghost sm" data-u="role">' + (u.role === 'superadmin' ? 'خليه مستخدم' : 'خليه سوبر أدمن') + '</button>') + '</div></td></tr>').join('');
 }
 $('#usersBody').addEventListener('click', async e => {
   const b = e.target.closest('[data-u]'); if (!b) return;
   const uid = b.closest('tr').dataset.uid, u = allUsers.find(x => x.uid === uid); if (!u) return;
+  if (b.dataset.u === 'reset') { openReset(u); return; }
   const patch = b.dataset.u === 'toggle' ? { disabled: !u.disabled } : { role: u.role === 'superadmin' ? 'user' : 'superadmin' };
   try { await fs.collection('users').doc(uid).update(patch); toast('اتحفظ'); } catch (err) { toast(authErr(err)); }
 });
@@ -1198,7 +1241,7 @@ $('#newUserForm').addEventListener('submit', async e => {
   const sec = firebase.apps.find(a => a.name === 'creator') || firebase.initializeApp(window.FAKKARNI_FIREBASE, 'creator');
   try {
     const cred = await sec.auth().createUserWithEmailAndPassword(toEmail(u), pw);
-    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, mustChangePw: true, createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
+    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, mustChangePw: true, phone: phone || '', createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
     await sec.auth().signOut();
     const who = name || u, text = 'أهلاً ' + who + ' 👋\nاتعملك حساب على برنامج فكّرني للتنبيهات.\n\nادخل من اللينك ده:\n' + location.origin + '\n\nاسم المستخدم:\n' + u + '\n\nكلمة السر المؤقتة:\n' + pw + '\n\nأول ما تدخل هيطلب منك تختار كلمة سر جديدة.';
     $('#nuDoneT').textContent = 'اتعمل حساب ' + who; $('#nuMsg').textContent = text;

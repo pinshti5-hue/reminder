@@ -8,3 +8,6 @@ window.FAKKARNI_FIREBASE = {
   messagingSenderId: "905846896065",
   appId: "1:905846896065:web:8aa4e317890b1b507d6b40"
 };
+
+// Address of the Cloudflare Worker that resets passwords (see worker/README.md). Empty = not set up yet.
+window.FAKKARNI_RESET_API = '';
