@@ -935,7 +935,19 @@ const qs = new URLSearchParams(location.search);
 
 /* ---------- accounts (Firebase Auth + Firestore) ---------- */
 const DOMAIN = 'users.reminder.pinshti.com';     // usernames become <username>@this-domain for Firebase Auth
-const toEmail = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u + '@' + DOMAIN; };
+// usernames: lower-case latin letters, digits and . _ - ; spaces become dots ("Sandra Hany" -> "sandra.hany")
+const cleanUser = s => { s = String(s || '').trim().toLowerCase(); if (s.includes('@')) return s.replace(/\s+/g, '');
+  return s.replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/\.{2,}/g, '.').replace(/^[._-]+|[._-]+$/g, '').slice(0, 30); };
+const toEmail = u => { u = u.trim().toLowerCase(); if (!/^[a-z0-9._-]{3,30}$/.test(u) && !u.includes('@')) u = cleanUser(u); return u.includes('@') ? u : u + '@' + DOMAIN; };
+function userHint(id) {
+  const inp = $('#' + id), hint = $('#' + id + 'Hint'), raw = inp.value.trim(), c = cleanUser(raw);
+  hint.classList.remove('warn', 'ok');
+  if (!raw) hint.textContent = 'حروف إنجليزي صغيرة وأرقام ونقطة، من ٣ لـ ٣٠ حرف. مثلاً: sandra.hany';
+  else if (c.length < 3) { hint.textContent = 'اكتبه بالإنجليزي، ٣ حروف على الأقل. مثلاً: sandra.hany'; hint.classList.add('warn'); }
+  else if (c !== raw) { hint.innerHTML = 'هيتسجّل كده: <b dir="ltr">' + esc(c) + '</b>'; hint.classList.add('ok'); }
+  else { hint.innerHTML = 'تمام ✓ <b dir="ltr">' + esc(c) + '</b>'; hint.classList.add('ok'); }
+}
+['nuUser', 'sUser'].forEach(id => { $('#' + id).addEventListener('input', () => userHint(id)); $('#' + id).addEventListener('blur', () => { const c = cleanUser($('#' + id).value); if (c.length >= 3) $('#' + id).value = c; userHint(id); }); });
 const validUser = u => /^[a-z0-9._-]{3,30}$/i.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u);
 let fb = null, auth = null, unsubs = [];
 const authEl = $('#auth');
@@ -1005,8 +1017,8 @@ $('#loginForm').addEventListener('submit', async e => {
 });
 $('#setupForm').addEventListener('submit', async e => {
   e.preventDefault(); const msg = $('#setupForm .auth-msg');
-  const name = $('#sName').value.trim(), u = $('#sUser').value.trim().toLowerCase(), pw = $('#sPass').value;
-  if (!validUser(u)) { msg.textContent = 'اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام'; return; }
+  const name = $('#sName').value.trim(), u = cleanUser($('#sUser').value), pw = $('#sPass').value;
+  if (!validUser(u)) { msg.textContent = 'اسم المستخدم لازم يبقى بالإنجليزي، ٣ حروف على الأقل. مثلاً: sandra.hany'; return; }
   if (pw.length < 8) { msg.textContent = 'كلمة السر لازم تبقى ٨ حروف على الأقل'; return; }
   if (pw !== $('#sPass2').value) { msg.textContent = 'كلمتين السر مش زي بعض'; return; }
   const b = e.submitter; b.disabled = true;
@@ -1091,9 +1103,9 @@ $('#usersBody').addEventListener('click', async e => {
 });
 $('#newUserForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = $('#nuName').value.trim(), u = $('#nuUser').value.trim().toLowerCase(), pw = $('#nuPass').value.trim(), role = $('#nuRole').value, phone = waPhone($('#nuPhone').value);
+  const name = $('#nuName').value.trim(), u = cleanUser($('#nuUser').value), pw = $('#nuPass').value.trim(), role = $('#nuRole').value, phone = waPhone($('#nuPhone').value);
   if ($('#nuPhone').value.trim() && !phone) { toast('رقم الموبايل مش مظبوط'); return; }
-  if (!validUser(u)) { toast('اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام، أو إيميل'); return; }
+  if (!validUser(u)) { toast('اسم المستخدم لازم يبقى بالإنجليزي، ٣ حروف على الأقل. مثلاً: sandra.hany'); $('#nuUser').focus(); return; }
   if (pw.length < 8) { toast('كلمة السر لازم تبقى ٨ حروف على الأقل'); return; }
   const b = e.submitter; b.disabled = true;
   // a second app instance creates the account without signing the admin out

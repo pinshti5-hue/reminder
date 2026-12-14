@@ -458,3 +458,8 @@ body.locked{overflow:hidden}
 .np-rules li::before{content:"";width:16px;height:16px;border-radius:50%;border:1.6px solid var(--line);flex:none;transition:.2s}
 .np-rules li.ok{color:var(--green)}
 .np-rules li.ok::before{background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/11px no-repeat;border-color:var(--green)}
+/* username hint */
+.field-hint{display:block;margin-top:6px;font-size:12px;color:var(--sub);line-height:1.5}
+.field-hint.ok{color:var(--green)}
+.field-hint.warn{color:#F59E0B;font-weight:600}
+.field-hint b{font-family:ui-monospace,Consolas,monospace}
