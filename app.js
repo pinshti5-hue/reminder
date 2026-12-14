@@ -864,6 +864,33 @@ function handleAction(act, id) {
   if (!id) return;
   if (act === 'done') markDone(id); else if (act === 'snooze') snooze(id); else if (act === 'open') openEditor(id);
 }
+/* ---------- new version check ----------
+   Every 10 minutes, and when the window comes back into view, compare the app's own files on the server
+   with the ones this window loaded. If they changed, offer a one-tap reload. */
+const UPD_FILES = ['app.js', 'styles.css', 'index.html'];
+const hashText = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return h; };
+let updBase = null, updLast = 0, updSnoozed = 0;
+async function updFingerprint() {
+  const parts = await Promise.all(UPD_FILES.map(f => fetch(f + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(r.status))));
+  return parts.map(hashText).join('.');
+}
+async function checkUpdate() {
+  if (!navigator.onLine || Date.now() - updLast < 60e3) return;
+  updLast = Date.now();
+  try {
+    const fp = await updFingerprint();
+    if (updBase == null) { updBase = fp; return; }
+    if (fp !== updBase && Date.now() > updSnoozed) $('#updBar').hidden = false;
+  } catch (e) { /* offline or server hiccup: try again later */ }
+}
+$('#updGo').addEventListener('click', () => location.reload());
+$('#updLater').addEventListener('click', () => { $('#updBar').hidden = true; updSnoozed = Date.now() + 3600e3; });
+if (location.protocol.startsWith('http')) {
+  setTimeout(checkUpdate, 5e3);
+  setInterval(checkUpdate, 10 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+}
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
   navigator.serviceWorker.ready.then(r => { swReg = r; });

@@ -395,3 +395,13 @@ body.locked{overflow:hidden}
 .co-auth{order:9}
 .auth-card{display:flex}
 @media (max-width:760px){.co-foot{display:flex;justify-content:center}.co-foot .co-tel{flex-direction:row;gap:12px}}
+
+/* new version banner */
+.upd{position:fixed;top:18px;left:0;right:0;margin:0 auto;width:max-content;z-index:90;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:18px;background:var(--card);box-shadow:0 0 0 1.6px #E9C66A,0 0 30px color-mix(in srgb,var(--gold) 30%,transparent),var(--shadow);max-width:calc(100vw - 24px);animation:rise .35s ease both}
+.upd-ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;color:#2A1E05;background:linear-gradient(180deg,#FBE7A8,#D9B45A 55%,#B8892B)}
+.upd-ic svg{width:20px;height:20px;animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.upd-tx{display:flex;flex-direction:column;line-height:1.3}
+.upd-tx small{color:var(--sub);font-size:12px}
+.upd .btn.primary{background:linear-gradient(180deg,#FBE7A8,#D9B45A 55%,#B8892B);color:#2A1E05;white-space:nowrap}
+@media (max-width:760px){.upd{top:auto;bottom:96px;width:auto;margin:0 12px}.upd-tx small{display:none}}
