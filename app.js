@@ -976,6 +976,7 @@ async function onAuth(user) {
   if (!prof || !prof.exists) { authScreen('blocked', 'الحساب ده مش متسجل عند الأدمن. كلّم السوبر أدمن.'); userRef = null; return; }
   const p = prof.data();
   if (p.disabled) { authScreen('blocked', 'الحساب ده موقوف. كلّم السوبر أدمن.'); userRef = null; return; }
+  if (p.mustChangePw) { $('#npUser').value = p.username || ''; authScreen('newpw'); npCheck(); return; }
   me = { uid: user.uid, username: p.username, displayName: p.displayName || p.username, role: p.role };
   loadLocal(); if (p.settings) { db.settings = { ...defaults(), ...p.settings }; } syncedSettings = JSON.stringify(db.settings);
   authEl.hidden = true; document.body.classList.remove('locked');
@@ -995,8 +996,9 @@ async function onAuth(user) {
   if (me.role === 'superadmin') unsubs.push(fs.collection('users').onSnapshot(snap => { allUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() })); if (current === 'users') renderUsers(); }));
 }
 let booted = false, allUsers = [];
+let lastPw = '';
 $('#loginForm').addEventListener('submit', async e => {
-  e.preventDefault(); const b = e.submitter; b.disabled = true;
+  e.preventDefault(); const b = e.submitter; b.disabled = true; lastPw = $('#lPass').value;
   try { await auth.signInWithEmailAndPassword(toEmail($('#lUser').value), $('#lPass').value); $('#lPass').value = ''; }
   catch (err) { $('#loginForm .auth-msg').textContent = authErr(err); }
   b.disabled = false;
@@ -1033,6 +1035,42 @@ $('#pwForm').addEventListener('submit', async e => {
   } catch (err) { toast(authErr(err)); }
 });
 
+/* first login: the temporary password must be replaced */
+function npCheck() {
+  const n = $('#npNew').value, n2 = $('#npNew2').value;
+  const ok = { len: n.length >= 8, mix: /[0-9]/.test(n) && /[^0-9]/.test(n), same: !!n && n !== lastPw, match: !!n && n === n2 };
+  $$('#npRules [data-r]').forEach(li => li.classList.toggle('ok', ok[li.dataset.r]));
+  return ok.len && ok.mix && ok.same && ok.match;
+}
+$('#npForm').addEventListener('input', npCheck);
+$('#npForm').addEventListener('submit', async e => {
+  e.preventDefault(); const msg = $('#npForm .auth-msg');
+  if (!npCheck()) { msg.textContent = 'كلمة السر لسه مش مستوفية الشروط اللي تحت'; return; }
+  const b = e.submitter; if (b) b.disabled = true; msg.textContent = '';
+  try {
+    const u = auth.currentUser;
+    await u.updatePassword($('#npNew').value);
+    await fs.collection('users').doc(u.uid).update({ mustChangePw: false, pwChangedAt: Date.now() });
+    lastPw = ''; e.target.reset(); npCheck();
+    await onAuth(u); toast('كلمة السر اتغيّرت، أهلاً بيك');
+  } catch (err) {
+    if (err && /requires-recent-login/.test(err.code || '')) { msg.textContent = 'ادخل تاني بكلمة السر المؤقتة علشان نكمّل'; setTimeout(() => auth.signOut(), 1800); }
+    else msg.textContent = authErr(err);
+  }
+  if (b) b.disabled = false;
+});
+
+/* super admin: temporary passwords and the WhatsApp hand-off */
+function genPw() {
+  const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ', D = '23456789', all = L + D, rnd = new Uint32Array(10);
+  for (;;) { crypto.getRandomValues(rnd); const p = [...rnd].map(x => all[x % all.length]).join(''); if (/[0-9]/.test(p) && /[a-z]/i.test(p)) return p; }
+}
+const waPhone = s => { let d = String(s || '').replace(/[^0-9]/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^0\d{10}$/.test(d)) d = '20' + d.slice(1); return d.length >= 10 ? d : ''; };
+$('#nuPass').value = genPw();
+$('#nuGen').addEventListener('click', () => { $('#nuPass').value = genPw(); });
+$('#nuCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#nuMsg').textContent); toast('الرسالة اتنسخت'); } catch (e) { toast('مقدرناش ننسخ، علّم على الرسالة وانسخها'); } });
+$('#nuAgain').addEventListener('click', () => { $('#nuDone').hidden = true; $('#newUserForm').hidden = false; $('#nuMsg').textContent = ''; $('#nuPass').value = genPw(); $('#nuName').focus(); });
+
 /* super admin: users */
 function renderUsers() {
   if (!me || me.role !== 'superadmin') { location.hash = '#home'; return; }
@@ -1040,7 +1078,7 @@ function renderUsers() {
   $('#usersCount').textContent = ar(list.length) + ' حساب';
   $('#usersBody').innerHTML = list.map(u => '<tr data-uid="' + esc(u.uid) + '"><td><b>' + esc(u.displayName || u.username) + '</b></td><td dir="ltr" style="text-align:right">' + esc(u.username) + '</td><td>' +
     (u.role === 'superadmin' ? '<span class="pill" style="--c:var(--accent)">سوبر أدمن</span>' : '<span class="pill" style="--c:var(--sub)">مستخدم</span>') + '</td><td>' +
-    (u.disabled ? '<span class="pill" style="--c:var(--red)">موقوف</span>' : '<span class="pill" style="--c:var(--green)">شغّال</span>') + '</td><td style="white-space:nowrap">' + (u.createdAt ? fmtDate(iso(new Date(u.createdAt))) : '') + '</td><td><div class="two-inline">' +
+    (u.disabled ? '<span class="pill" style="--c:var(--red)">موقوف</span>' : u.mustChangePw ? '<span class="pill" style="--c:#F59E0B">لسه ما دخلش</span>' : '<span class="pill" style="--c:var(--green)">شغّال</span>') + '</td><td style="white-space:nowrap">' + (u.createdAt ? fmtDate(iso(new Date(u.createdAt))) : '') + '</td><td><div class="two-inline">' +
     (u.uid === me.uid ? '<small>ده انت</small>' :
       '<button type="button" class="btn ghost sm" data-u="toggle">' + (u.disabled ? 'فعّل' : 'وقّف') + '</button>' +
       '<button type="button" class="btn ghost sm" data-u="role">' + (u.role === 'superadmin' ? 'خليه مستخدم' : 'خليه سوبر أدمن') + '</button>') + '</div></td></tr>').join('');
@@ -1053,7 +1091,8 @@ $('#usersBody').addEventListener('click', async e => {
 });
 $('#newUserForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = $('#nuName').value.trim(), u = $('#nuUser').value.trim().toLowerCase(), pw = $('#nuPass').value, role = $('#nuRole').value;
+  const name = $('#nuName').value.trim(), u = $('#nuUser').value.trim().toLowerCase(), pw = $('#nuPass').value.trim(), role = $('#nuRole').value, phone = waPhone($('#nuPhone').value);
+  if ($('#nuPhone').value.trim() && !phone) { toast('رقم الموبايل مش مظبوط'); return; }
   if (!validUser(u)) { toast('اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام، أو إيميل'); return; }
   if (pw.length < 8) { toast('كلمة السر لازم تبقى ٨ حروف على الأقل'); return; }
   const b = e.submitter; b.disabled = true;
@@ -1061,9 +1100,12 @@ $('#newUserForm').addEventListener('submit', async e => {
   const sec = firebase.apps.find(a => a.name === 'creator') || firebase.initializeApp(window.FAKKARNI_FIREBASE, 'creator');
   try {
     const cred = await sec.auth().createUserWithEmailAndPassword(toEmail(u), pw);
-    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
+    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, mustChangePw: true, createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
     await sec.auth().signOut();
-    e.target.reset(); toast('اتعمل حساب ' + (name || u) + '. ابعتله اسم المستخدم وكلمة السر');
+    const who = name || u, text = 'أهلاً ' + who + ' 👋\nاتعملك حساب على برنامج فكّرني للتنبيهات.\n\nادخل من اللينك ده:\n' + location.origin + '\n\nاسم المستخدم:\n' + u + '\n\nكلمة السر المؤقتة:\n' + pw + '\n\nأول ما تدخل هيطلب منك تختار كلمة سر جديدة.';
+    $('#nuDoneT').textContent = 'اتعمل حساب ' + who; $('#nuMsg').textContent = text;
+    $('#nuWa').href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+    e.target.reset(); $('#newUserForm').hidden = true; $('#nuDone').hidden = false; $('#nuWa').focus();
   } catch (err) { toast(authErr(err)); }
   b.disabled = false;
 });
