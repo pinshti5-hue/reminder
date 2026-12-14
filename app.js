@@ -403,16 +403,54 @@ $('#fDelete').addEventListener('click', () => {
 /* ---------- actions ---------- */
 function markDone(id) {
   const it = db.items.find(i => i.id === id); if (!it) return;
-  snapshot();
-  if (it.type !== 'appt' && it.cycle) {
-    let nd = addMonths(it.date, it.cycle);
-    while (nd < todayIso()) nd = addMonths(nd, it.cycle);
-    (it.history ||= []).push({ renewed: todayIso(), from: it.date });
-    it.date = nd; delete it.snooze;
-    toast('اتجدد لحد ' + fmtDate(nd), 'تراجع', undo);
-  } else { it.archived = true; toast('تمام، خلصت', 'تراجع', undo); }
+  if (it.type !== 'appt' && it.cycle) { openRenew(it); return; }   // let them confirm or type the new expiry date
+  snapshot(); it.archived = true; toast('تمام، خلصت', 'تراجع', undo);
   save(); render();
 }
+/* Renew dialog: suggests the next date from the renewal cycle, and the person can change it */
+let rnItem = null;
+const isYmd = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const nextDate = (from, months) => { let nd = addMonths(from, months); while (nd < todayIso()) nd = addMonths(nd, months); return nd; };
+function openRenew(it) {
+  rnItem = it;
+  $('#rnWhat').textContent = it.name + ' · كان بينتهي ' + fmtDate(it.date);
+  $('#rnDate').value = nextDate(it.date, it.cycle);
+  $('#rnDate').min = addDays(todayIso(), 1);
+  $('#rnQuick').innerHTML = [[it.cycle, 'كل ' + cycleLabel(it.cycle) + ' (المعتاد)'], ...[6, 12, 36, 60].filter(m => m !== it.cycle).map(m => [m, '+ ' + cycleLabel(m)])]
+    .map(([m, l]) => '<button type="button" class="off" data-m="' + m + '">' + l + '</button>').join('');
+  $('#rnCycle').checked = false; rnLeft();
+  const dlg = $('#renewDlg'); if (!dlg.open) dlg.showModal();
+}
+function rnLeft() {
+  const v = $('#rnDate').value, ok = isYmd(v), d = ok ? daysLeft(v) : 0;
+  $('#rnLeft').textContent = !ok ? 'اكتب التاريخ الجديد' : d <= 0 ? 'التاريخ ده عدّى، اختار تاريخ جاي' : 'هيفكّرك قبل ' + fmtDate(v) + ' · باقي ' + nWithUnit(d);
+  $('#rnLeft').style.color = ok && d > 0 ? '' : 'var(--red)';
+  // offer to remember a new cycle when the new date does not follow the usual one
+  const months = ok ? Math.round((parse(v) - parse(rnItem.date)) / (864e5 * 30.44)) : 0;
+  const box = $('#rnCycle').closest('label');
+  const nice = [1, 2, 3, 6].includes(months) || (months > 0 && months % 12 === 0);
+  box.hidden = !(ok && d > 0 && nice && months !== rnItem.cycle && v !== nextDate(rnItem.date, rnItem.cycle));
+  $('#rnCycleTxt').textContent = 'خلّي التجديد بعد كده كل ' + cycleLabel(months || 1);
+  $('#rnCycle').dataset.m = months;
+  $$('#rnQuick .off').forEach(b => b.classList.toggle('on', ok && v === nextDate(rnItem.date, +b.dataset.m)));
+}
+$('#rnDate').addEventListener('input', rnLeft);
+$('#rnQuick').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; $('#rnDate').value = nextDate(rnItem.date, +b.dataset.m); rnLeft(); });
+$('#renewForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('#rnDate').value, it = rnItem;
+  if (!it || !isYmd(v) || daysLeft(v) <= 0) { rnLeft(); return; }
+  snapshot();
+  (it.history ||= []).push({ renewed: todayIso(), from: it.date });
+  it.date = v; delete it.snooze;
+  if ($('#rnCycle').checked && !$('#rnCycle').closest('label').hidden) it.cycle = +$('#rnCycle').dataset.m;
+  $('#renewDlg').close(); save(); render();
+  toast('اتجدد لحد ' + fmtDate(v), 'تراجع', undo);
+});
+$('#rnStop').addEventListener('click', () => {
+  const it = rnItem; if (!it) return;
+  snapshot(); it.archived = true; $('#renewDlg').close(); save(); render(); toast('شيلناه من القايمة', 'تراجع', undo);
+});
 function snooze(id) {
   const it = db.items.find(i => i.id === id); if (!it) return;
   snapshot(); it.snooze = addDays(todayIso(), 1); save(); render(); toast('هفكّرك بيها بكرة', 'تراجع', undo);
