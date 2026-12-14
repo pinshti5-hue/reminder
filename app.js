@@ -148,7 +148,9 @@ const leftText = i => {
 };
 
 /* ---------- routing ---------- */
-let filter = 'all', query = '';
+let filter = 'all', query = '', when = '';
+const WHEN = { late: d => d < 0, week: d => d >= 0 && d <= 7, month: d => d > 7 && d <= 30, ok: d => d > 30 };
+const WHEN_L = { late: 'المتأخر', week: 'اللي هيخلص الأسبوع ده', month: 'اللي هيخلص الشهر ده', ok: 'اللي لسه بدري' };
 function route() {
   let h = location.hash.slice(1) || 'home';
   if (h === 'today') { openToday(); history.replaceState(null, '', '#home'); h = 'home'; }
@@ -205,15 +207,17 @@ function renderHome() {
     ['month', 'الشهر ده', docs.filter(i => daysLeft(i.date) > 7 && daysLeft(i.date) <= 30).length, 'linear-gradient(135deg,#EAB308,#84CC16)', TYPES.appt.d],
     ['ok', 'كله تمام', docs.filter(i => daysLeft(i.date) > 30).length, 'linear-gradient(135deg,#10B981,#22D3EE)', 'M5 12l5 5 9-10']
   ];
-  $('#stats').innerHTML = st.map(x => '<button type="button" class="stat" data-filter="all"><span class="si" style="background:' + x[3] + '">' + svg(x[4]) + '</span><span><b' + (x[2] ? '>' + ar(x[2]) : ' class="zero">مفيش') + '</b><small>' + x[1] + '</small></span></button>').join('');
+  $('#stats').innerHTML = st.map(x => '<button type="button" class="stat' + (when === x[0] ? ' on' : '') + '" data-when="' + x[0] + '" aria-pressed="' + (when === x[0]) + '"><span class="si" style="background:' + x[3] + '">' + svg(x[4]) + '</span><span><b' + (x[2] ? '>' + ar(x[2]) : ' class="zero">مفيش') + '</b><small>' + x[1] + '</small></span></button>').join('');
   // chips
   const counts = { all: 0 }; active().filter(i => !isPastAppt(i)).forEach(i => { counts.all++; counts[i.type] = (counts[i.type] || 0) + 1; });
   $('#chips').innerHTML = [['all', 'الكل'], ['license', 'التراخيص'], ['card', 'الكروت'], ['doc', 'المستندات'], ['appt', 'المواعيد']]
     .map(([k, l]) => '<button type="button" class="chip ' + (filter === k ? 'on' : '') + '" data-filter="' + k + '" style="--c:' + (KC[k] || 'var(--accent)') + '">' + l + (counts[k] ? ' <em>' + ar(counts[k]) + '</em>' : '') + '</button>').join('');
   // cards
   const q = query.trim();
-  const list = sorted(active().filter(i => !isPastAppt(i) && (filter === 'all' || i.type === filter) &&
+  const list = sorted(active().filter(i => !isPastAppt(i) && (filter === 'all' || i.type === filter) && (!when || (i.type !== 'appt' && WHEN[when](daysLeft(i.date)))) &&
     (!q || (i.name + ' ' + (i.notes || '')).includes(q))));
+  $('#whenBar').hidden = !when;
+  if (when) $('#whenBar').innerHTML = 'بتشوف ' + WHEN_L[when] + ' بس <b>' + ar(list.length) + '</b><button type="button" data-when="' + when + '">' + svg('M18 6 6 18M6 6l12 12') + 'شيل الفلتر</button>';
   $('#cards').innerHTML = list.length ? list.map((i, n) => {
     const d = daysLeft(i.date), appt = i.type === 'appt', c = appt ? KC.appt : urgColor(d);
     const w = appt ? 100 : d < 0 ? 100 : Math.max(6, 100 - Math.min(d, 90) / 90 * 100);
@@ -223,11 +227,10 @@ function renderHome() {
     const meta = appt ? fmtDayMonth(i.date) + (i.time ? ' · ' + timeStr(i.time) : '')
       : (d < 0 ? 'خلص ' : 'ينتهي ') + fmtDate(i.date) + ' · ' + (i.cycle ? 'كل ' + cycleLabel(i.cycle) : 'مش بيتجدد');
     return '<article class="card ' + (d <= 7 ? 'hot' : '') + '" style="--c:' + c + ';--k:' + KC[i.type] + ';animation-delay:' + Math.min(n, 10) * 40 + 'ms" data-id="' + esc(i.id) + '">' +
-      '<div class="top"><span class="cat">' + svg(TYPES[i.type].d) + '</span><div><button type="button" class="name" data-edit>' + esc(i.name) + '</button><div class="meta">' + TYPES[i.type].label + (i.photo ? ' · فيه صورة' : '') + ' · ' + meta + '</div></div></div>' +
-      '<div class="big-n"><div><b>' + esc(num) + '</b><small>' + esc(un) + '</small></div><span class="pill2">' + pill + '</span></div>' +
-      '<div class="bar"><i style="width:' + w.toFixed(0) + '%"></i></div>' +
-      (i.notes ? '<div class="meta">' + esc(i.notes.slice(0, 80)) + '</div>' : '') +
-      '<div class="btns"><button type="button" class="b1" data-done>' + (appt || !i.cycle ? 'خلصت ✓' : 'اتجددت ✓') + '</button><button type="button" class="b2" data-snooze>أجّل لبكرة</button></div></article>';
+      '<span class="cat">' + svg(TYPES[i.type].d) + '</span>' +
+      '<div class="rw-main"><button type="button" class="name" data-edit>' + esc(i.name) + '</button><div class="meta">' + TYPES[i.type].label + (i.photo ? ' · فيه صورة' : '') + ' · ' + meta + '</div><div class="bar"><i style="width:' + w.toFixed(0) + '%"></i></div></div>' +
+      '<div class="big-n"><b>' + esc(num) + '</b><small>' + esc(un) + '</small></div>' +
+      '<div class="btns"><button type="button" class="b1" data-done title="' + (appt || !i.cycle ? 'خلصت' : 'اتجددت') + '"><span class="tx">' + (appt || !i.cycle ? 'خلصت' : 'اتجددت') + ' </span>✓</button><button type="button" class="b2" data-snooze title="أجّل لبكرة" aria-label="أجّل لبكرة">' + svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2') + '</button></div></article>';
   }).join('') : '<div class="empty">' + (db.items.length
     ? '<b>مفيش حاجة هنا</b>جرّب قسم تاني أو امسح البحث'
     : '<div class="art">' + svg('M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0') + '</div><b>لسه مفيش حاجة متسجلة</b>ضيف أول مستند أو موعد، أو ارفع ملف إكسل فيه كل حاجة مرة واحدة<div class="actions"><button type="button" class="btn primary" data-add>' + svg(ICO.plus) + 'إضافة</button><a class="btn ghost" href="#import">' + svg(ICO.xls) + 'رفع إكسل</a></div>') + '</div>';
@@ -459,6 +462,7 @@ document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('[data-add]')) { openEditor(null, filter !== 'all' ? filter : undefined); return; }
   if (t.closest('[data-close]')) { t.closest('dialog').close(); return; }
+  const wb = t.closest('[data-when]'); if (wb) { when = when === wb.dataset.when ? '' : wb.dataset.when; if (current !== 'home') location.hash = '#home'; render(); if (when) $('.sec-head').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const f = t.closest('[data-filter]'); if (f) { filter = f.dataset.filter; history.replaceState(null, '', '#home'); render(); return; }
   const host = t.closest('[data-id]'); if (!host) return;
   if (t.closest('[data-done]')) markDone(host.dataset.id);
