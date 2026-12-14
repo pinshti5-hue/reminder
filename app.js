@@ -155,10 +155,11 @@ function route() {
   let h = location.hash.slice(1) || 'home';
   if (h === 'today') { openToday(); history.replaceState(null, '', '#home'); h = 'home'; }
   if (h.startsWith('type-')) { filter = h.slice(5); h = 'home'; }
-  if (!['home', 'import', 'settings', 'users'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
+  if (!['home', 'import', 'settings', 'users', 'support'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
   $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + h; });
   current = h;
   render();
+  if (h === 'support') supMarkRead();
   window.scrollTo(0, 0);
 }
 let current = 'home';
@@ -172,6 +173,7 @@ function renderNav() {
     ['#today', 'النهارده', ICO.sun, todayTasks().filter(t => !t.done).length || '', false, '#F59E0B'],
     ...['appt', 'doc', 'card', 'license'].map(k => ['#type-' + k, TYPES[k].plural, TYPES[k].d, counts[k] || '', current === 'home' && filter === k, KC[k]]),
     ['#import', 'رفع إكسل', ICO.xls, '', current === 'import', '#10B981'],
+    ['#support', me && me.role === 'superadmin' ? 'صندوق الدعم' : 'الدعم الفني', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8.5 11h.01M12 11h.01M15.5 11h.01', supBadge() || '', current === 'support', '#E9B949'],
     ['#settings', 'الإعدادات', ICO.gear, '', current === 'settings', '#64748B'],
     ...(me && me.role === 'superadmin' ? [['#users', 'المستخدمين', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', allUsers.length || '', current === 'users', '#22C55E']] : [])
   ];
@@ -632,6 +634,7 @@ function renderSettings() {
   $('#setOffs').innerHTML = OFFS.map(o => '<button type="button" class="off ' + (s.offs.includes(o) ? 'on' : '') + '" data-soff="' + o + '">' + (s.offs.includes(o) ? '✓ ' : '') + (o === 1 ? 'يوم' : o === 7 ? 'أسبوع' : o === 30 ? 'شهر' : o === 60 ? 'شهرين' : o === 90 ? '٣ شهور' : ar(o) + ' ' + unit(o)) + '</button>').join('');
   $$('#setTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === s.theme));
   $('#usersLink').hidden = !(me && me.role === 'superadmin');
+  renderBio();
 }
 $('#setOffs').addEventListener('click', e => { const b = e.target.closest('[data-soff]'); if (!b) return; const o = +b.dataset.soff, s = db.settings; s.offs = s.offs.includes(o) ? s.offs.filter(x => x !== o) : [...s.offs, o].sort((a, c) => c - a); save(); renderSettings(); });
 $('#setTheme').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; db.settings.theme = b.dataset.v; save(); applyTheme(); renderSettings(); });
@@ -889,6 +892,7 @@ function render() {
   if (current === 'import') renderImport();
   if (current === 'settings') renderSettings();
   if (current === 'users') renderUsers();
+  if (current === 'support') renderSupport();
   if ($('#todayDlg').open) renderToday();
   renderFab(); notifUi();
 }
@@ -935,7 +939,19 @@ const qs = new URLSearchParams(location.search);
 
 /* ---------- accounts (Firebase Auth + Firestore) ---------- */
 const DOMAIN = 'users.reminder.pinshti.com';     // usernames become <username>@this-domain for Firebase Auth
-const toEmail = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u + '@' + DOMAIN; };
+// usernames: lower-case latin letters, digits and . _ - ; spaces become dots ("Sandra Hany" -> "sandra.hany")
+const cleanUser = s => { s = String(s || '').trim().toLowerCase(); if (s.includes('@')) return s.replace(/\s+/g, '');
+  return s.replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/\.{2,}/g, '.').replace(/^[._-]+|[._-]+$/g, '').slice(0, 30); };
+const toEmail = u => { u = u.trim().toLowerCase(); if (!/^[a-z0-9._-]{3,30}$/.test(u) && !u.includes('@')) u = cleanUser(u); return u.includes('@') ? u : u + '@' + DOMAIN; };
+function userHint(id) {
+  const inp = $('#' + id), hint = $('#' + id + 'Hint'), raw = inp.value.trim(), c = cleanUser(raw);
+  hint.classList.remove('warn', 'ok');
+  if (!raw) hint.textContent = 'حروف إنجليزي صغيرة وأرقام ونقطة، من ٣ لـ ٣٠ حرف. مثلاً: sandra.hany';
+  else if (c.length < 3) { hint.textContent = 'اكتبه بالإنجليزي، ٣ حروف على الأقل. مثلاً: sandra.hany'; hint.classList.add('warn'); }
+  else if (c !== raw) { hint.innerHTML = 'هيتسجّل كده: <b dir="ltr">' + esc(c) + '</b>'; hint.classList.add('ok'); }
+  else { hint.innerHTML = 'تمام ✓ <b dir="ltr">' + esc(c) + '</b>'; hint.classList.add('ok'); }
+}
+['nuUser', 'sUser'].forEach(id => { $('#' + id).addEventListener('input', () => userHint(id)); $('#' + id).addEventListener('blur', () => { const c = cleanUser($('#' + id).value); if (c.length >= 3) $('#' + id).value = c; userHint(id); }); });
 const validUser = u => /^[a-z0-9._-]{3,30}$/i.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u);
 let fb = null, auth = null, unsubs = [];
 const authEl = $('#auth');
@@ -966,6 +982,7 @@ function initFirebase() {
 async function onAuth(user) {
   unsubs.forEach(u => u()); unsubs = []; me = null; userRef = null; synced = new Map(); db.items = [];
   if (!user) {
+    bioOpen = false;
     const setup = await fs.doc('meta/setup').get().catch(() => null);
     authScreen(setup && !setup.exists ? 'setup' : 'login');
     return;
@@ -976,6 +993,7 @@ async function onAuth(user) {
   if (!prof || !prof.exists) { authScreen('blocked', 'الحساب ده مش متسجل عند الأدمن. كلّم السوبر أدمن.'); userRef = null; return; }
   const p = prof.data();
   if (p.disabled) { authScreen('blocked', 'الحساب ده موقوف. كلّم السوبر أدمن.'); userRef = null; return; }
+  if (bioOn(user.uid) && !bioOpen) { lockFor(user, p); return; }
   if (p.mustChangePw) { $('#npUser').value = p.username || ''; authScreen('newpw'); npCheck(); return; }
   me = { uid: user.uid, username: p.username, displayName: p.displayName || p.username, role: p.role };
   loadLocal(); if (p.settings) { db.settings = { ...defaults(), ...p.settings }; } syncedSettings = JSON.stringify(db.settings);
@@ -993,20 +1011,22 @@ async function onAuth(user) {
     if (!d.exists || d.data().disabled) { auth.signOut(); return; }
     const st = d.data().settings; if (st && JSON.stringify(st) !== syncedSettings) { db.settings = { ...defaults(), ...st }; syncedSettings = JSON.stringify(db.settings); applyTheme(); render(); }
   }));
+  supStart();
+  if (me.role === 'superadmin') unsubs.push(fs.collection('resetRequests').onSnapshot(snap => { const n0 = resetReqs.length; resetReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderResetReqs(); if (resetReqs.length > n0 && booted) toast('فيه طلب «نسيت كلمة السر» جديد', 'شوفه', () => { location.hash = '#users'; }); }, () => {}));
   if (me.role === 'superadmin') unsubs.push(fs.collection('users').onSnapshot(snap => { allUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() })); if (current === 'users') renderUsers(); }));
 }
 let booted = false, allUsers = [];
 let lastPw = '';
 $('#loginForm').addEventListener('submit', async e => {
-  e.preventDefault(); const b = e.submitter; b.disabled = true; lastPw = $('#lPass').value;
+  e.preventDefault(); const b = e.submitter; b.disabled = true; lastPw = $('#lPass').value; bioOpen = true;
   try { await auth.signInWithEmailAndPassword(toEmail($('#lUser').value), $('#lPass').value); $('#lPass').value = ''; }
-  catch (err) { $('#loginForm .auth-msg').textContent = authErr(err); }
+  catch (err) { bioOpen = false; $('#loginForm .auth-msg').textContent = authErr(err); }
   b.disabled = false;
 });
 $('#setupForm').addEventListener('submit', async e => {
   e.preventDefault(); const msg = $('#setupForm .auth-msg');
-  const name = $('#sName').value.trim(), u = $('#sUser').value.trim().toLowerCase(), pw = $('#sPass').value;
-  if (!validUser(u)) { msg.textContent = 'اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام'; return; }
+  const name = $('#sName').value.trim(), u = cleanUser($('#sUser').value), pw = $('#sPass').value;
+  if (!validUser(u)) { msg.textContent = 'اسم المستخدم لازم يبقى بالإنجليزي، ٣ حروف على الأقل. مثلاً: sandra.hany'; return; }
   if (pw.length < 8) { msg.textContent = 'كلمة السر لازم تبقى ٨ حروف على الأقل'; return; }
   if (pw !== $('#sPass2').value) { msg.textContent = 'كلمتين السر مش زي بعض'; return; }
   const b = e.submitter; b.disabled = true;
@@ -1033,6 +1053,234 @@ $('#pwForm').addEventListener('submit', async e => {
     await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, cur));
     await u.updatePassword(nw); e.target.reset(); toast('كلمة السر اتغيّرت');
   } catch (err) { toast(authErr(err)); }
+});
+
+/* biometric unlock (WebAuthn platform authenticator, kept on this device only) */
+let bioOpen = false, hiddenAt = 0;
+const bioKey = uid => 'fakkarni.bio.' + uid;
+const bioOn = uid => { try { return !!localStorage.getItem(bioKey(uid)); } catch (e) { return false; } };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+async function bioAvailable() { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; } }
+async function bioVerify(uid) {
+  const id = localStorage.getItem(bioKey(uid)); if (!id) return false;
+  const cred = await navigator.credentials.get({ publicKey: { challenge: rnd(32), rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: unb64u(id), transports: ['internal'] }], userVerification: 'required', timeout: 60000 } });
+  return !!cred && b64u(cred.rawId) === id;
+}
+function lockFor(user, p) {
+  const name = p.displayName || p.username || '';
+  $('#lockName').textContent = 'أهلاً ' + name; $('#lockAv').textContent = name.trim().charAt(0) || '؟';
+  authScreen('lock'); setTimeout(() => $('#lockGo').click(), 250);
+}
+$('#lockGo').addEventListener('click', async () => {
+  const u = auth && auth.currentUser, msg = $('[data-pane=lock] .auth-msg'); if (!u) return;
+  msg.textContent = ''; $('#lockGo').classList.add('scan');
+  try { if (await bioVerify(u.uid)) { bioOpen = true; await onAuth(u); return; } msg.textContent = 'مقدرناش نتأكد، جرّب تاني'; }
+  catch (e) { msg.textContent = e && e.name === 'NotAllowedError' ? 'اتلغت. دوس على البصمة وجرّب تاني' : 'البصمة مش شغالة على الجهاز ده دلوقتي، ادخل بكلمة السر'; }
+  finally { $('#lockGo').classList.remove('scan'); }
+});
+// lock again when the app comes back after 5 minutes in the background
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const u = auth && auth.currentUser;
+  if (u && me && bioOn(u.uid) && hiddenAt && Date.now() - hiddenAt > 5 * 60e3) { bioOpen = false; onAuth(u).catch(() => {}); }
+});
+async function renderBio() {
+  if (!me) return; const ok = await bioAvailable(); if (!me) return; $('#bioSet').hidden = !ok; if (!ok) return;
+  const on = bioOn(me.uid);
+  $('#bioTxt').textContent = on ? 'شغّال على الجهاز ده. كل ما تفتح البرنامج هيطلب البصمة أو الوش.' : 'افتح البرنامج على الجهاز ده بـ Face ID أو البصمة بدل كلمة السر';
+  $('#bioBtn').textContent = on ? 'اقفله' : 'فعّل'; $('#bioSet').classList.toggle('on', on);
+}
+$('#bioBtn').addEventListener('click', async () => {
+  if (!me) return;
+  if (bioOn(me.uid)) { localStorage.removeItem(bioKey(me.uid)); toast('الدخول بالبصمة اتقفل على الجهاز ده'); renderBio(); return; }
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: 'فكّرني', id: location.hostname }, challenge: rnd(32),
+      user: { id: Uint8Array.from(me.uid, c => c.charCodeAt(0) & 255), name: me.username, displayName: me.displayName },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000, attestation: 'none' } });
+    localStorage.setItem(bioKey(me.uid), b64u(cred.rawId)); bioOpen = true;
+    toast('اتفعّل. المرة الجاية افتح بالبصمة أو الوش'); renderBio();
+  } catch (e) { toast(e && e.name === 'NotAllowedError' ? 'اتلغى التفعيل' : 'الجهاز ده مش بيدعم الدخول بالبصمة'); }
+});
+
+/* forgot password: e-mail accounts get a reset link, username accounts ask the super admin */
+$('#forgotLink').addEventListener('click', () => { $('#fgUser').value = $('#lUser').value; authScreen('forgot'); });
+$('#fgBack').addEventListener('click', () => authScreen('login'));
+$('#fgUser').addEventListener('input', () => { const v = $('#fgUser').value; $('#fgPhoneF').hidden = v.includes('@') && !v.endsWith('@' + DOMAIN); });
+$('#forgotForm').addEventListener('submit', async e => {
+  e.preventDefault(); const msg = $('#forgotForm .auth-msg'), raw = $('#fgUser').value.trim().toLowerCase(), b = e.submitter; if (b) b.disabled = true;
+  msg.classList.remove('good');
+  try {
+    if (raw.includes('@') && !raw.endsWith('@' + DOMAIN)) {
+      await auth.sendPasswordResetEmail(raw).catch(err => { if (!/user-not-found|invalid-email/.test(err.code || '')) throw err; });
+      msg.textContent = 'لو الإيميل ده عليه حساب، هيوصله لينك تغيّر منه كلمة السر. بص في الـ Spam كمان.';
+    } else {
+      const u = cleanUser(raw.replace('@' + DOMAIN, '')), ph = waPhone($('#fgPhone').value);
+      if (u.length < 3) { msg.textContent = 'اكتب اسم المستخدم صح'; return; }
+      if (!ph) { msg.textContent = 'اكتب رقم موبايلك اللي عليه واتساب'; $('#fgPhone').focus(); return; }
+      await fs.collection('resetRequests').add({ username: u, phone: ph, at: Date.now() });
+      msg.textContent = 'طلبك وصل للأدمن، وهيبعتلك كلمة سر جديدة على واتساب.';
+    }
+    msg.classList.add('good');
+  } catch (err) { msg.textContent = authErr(err); }
+  finally { if (b) b.disabled = false; }
+});
+let resetReqs = [];
+function renderResetReqs() {
+  const box = $('#resetReqs'); if (!box) return; box.hidden = !resetReqs.length; if (!resetReqs.length) return;
+  box.innerHTML = '<div class="row-between"><h2>طلبات «نسيت كلمة السر» <em>' + ar(resetReqs.length) + '</em></h2></div>' +
+    (window.FAKKARNI_RESET_API ? '<p class="hint">اتأكد إن الرقم مطابق، وبعدين دوس «ابعت كلمة سر جديدة».</p>' : '<p class="hint">إعادة كلمة السر لسه مش متوصلة. كمّل خطوات Cloudflare علشان تقدر تبعت كلمة سر جديدة من هنا.</p>') +
+    resetReqs.slice().sort((x, y) => y.at - x.at).map(q => { const u = allUsers.find(x => x.username === q.username);
+      return '<div class="req" data-rid="' + esc(q.id) + '"><span class="req-ic">!</span><div><b>' + esc(u ? (u.displayName || u.username) : q.username) + '</b>' + (u ? ' <small dir="ltr">' + esc(q.username) + '</small>' : '') + '<small>' + (u ? '' : ' · مفيش حساب بالاسم ده') + ' · ' + new Date(q.at).toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) + '</small>' + (u ? phoneCheck(u, q.phone) : '') + '</div>' +
+      (u && window.FAKKARNI_RESET_API ? '<button type="button" class="btn primary sm" data-rsend>ابعت كلمة سر جديدة</button>' : '') + '<button type="button" class="btn ghost sm" data-rdone>تمام، اتحلّت</button></div>'; }).join('');
+}
+function phoneCheck(u, ph) {
+  const saved = waPhone(u.phone || ''), asked = waPhone(ph || '');
+  if (!asked) return '<span class="pc warn">مكتبش رقم</span>';
+  if (!saved) return '<span class="pc warn">مفيش رقم محفوظ للحساب · كتب <b dir="ltr">' + esc(asked) + '</b></span>';
+  return saved === asked ? '<span class="pc ok">✓ الرقم مطابق</span>' : '<span class="pc bad">✗ الرقم مش هو · كتب <b dir="ltr">' + esc(asked) + '</b></span>';
+}
+let rpUser = null, rpPhone = '';
+function openReset(u, phone) {
+  rpUser = u; rpPhone = waPhone(u.phone || '') || waPhone(phone || '');
+  $('#rpTitle').textContent = 'كلمة سر جديدة لـ ' + (u.displayName || u.username);
+  $('#rpCheck').innerHTML = phone !== undefined ? phoneCheck(u, phone) : '';
+  $('#rpAsk').hidden = false; $('#rpDone').hidden = true; $('#rpErr').textContent = ''; $('#rpGo').disabled = false;
+  const d = $('#rpDlg'); if (!d.open) d.showModal();
+}
+const resetErr = c => ({ 'no-api': 'إعادة كلمة السر لسه مش متوصلة بـ Cloudflare', forbidden: 'مالكش صلاحية تعمل ده', unauthenticated: 'ادخل تاني وجرّب', 'not-found': 'الحساب ده مش موجود', 'not-configured': 'الـ Worker ناقصه المفتاح أو الإعدادات' })[c] || 'حصلت مشكلة، جرّب تاني';
+async function resetPassword(uid) {
+  const api = window.FAKKARNI_RESET_API; if (!api) throw { code: 'no-api' };
+  const t = await auth.currentUser.getIdToken();
+  const res = await fetch(api, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.password) throw { code: j.error || 'server' };
+  return j.password;
+}
+const rpLink = () => { $('#rpWa').href = 'https://wa.me/' + waPhone($('#rpPhone').value) + '?text=' + encodeURIComponent($('#rpMsg').textContent); };
+$('#rpGo').addEventListener('click', async () => {
+  if (!rpUser) return; $('#rpGo').disabled = true; $('#rpErr').textContent = '';
+  try {
+    const pw = await resetPassword(rpUser.uid), who = rpUser.displayName || rpUser.username;
+    $('#rpMsg').textContent = 'أهلاً ' + who + ' 👋\nدي كلمة سر جديدة لبرنامج فكّرني.\n\nادخل من اللينك ده:\n' + location.origin + '\n\nاسم المستخدم:\n' + rpUser.username + '\n\nكلمة السر المؤقتة:\n' + pw + '\n\nأول ما تدخل هيطلب منك تختار كلمة سر جديدة.';
+    $('#rpPhone').value = rpPhone; rpLink(); $('#rpAsk').hidden = true; $('#rpDone').hidden = false; $('#rpWa').focus();
+  } catch (err) { $('#rpErr').textContent = resetErr(err && err.code); $('#rpGo').disabled = false; }
+});
+$('#rpPhone').addEventListener('input', rpLink);
+$('#rpCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#rpMsg').textContent); toast('الرسالة اتنسخت'); } catch (e) { toast('مقدرناش ننسخ، علّم على الرسالة وانسخها'); } });
+$('#resetReqs').addEventListener('click', e => {
+  const s = e.target.closest('[data-rsend]');
+  if (s) { const q = resetReqs.find(x => x.id === s.closest('[data-rid]').dataset.rid), u = q && allUsers.find(x => x.username === q.username); if (u) openReset(u, q.phone); return; }
+});
+$('#resetReqs').addEventListener('click', e => { const b = e.target.closest('[data-rdone]'); if (!b) return; fs.collection('resetRequests').doc(b.closest('[data-rid]').dataset.rid).delete().catch(err => toast(authErr(err))); });
+
+/* support chat: replies always appear as «الدعم الفني · بي نشتي»; who answered is never stored */
+const SUP_FAQ = [
+  ['إزاي أرفع ملف إكسل؟', 'من «رفع إكسل» في القايمة اختار الملف. البرنامج بيتعرّف على الأعمدة لوحده (الاسم، التاريخ، النوع…)، راجعها ودوس «استورد». ولو فيه صف فيه غلط تقدر تصلّحه من نفس الشاشة.'],
+  ['نسيت كلمة السر', 'من شاشة الدخول دوس «نسيت كلمة السر؟» واكتب اسمك ورقم الواتساب، وهنبعتلك كلمة سر جديدة على واتساب. أول ما تدخل بيها هيطلب منك تغيّرها.'],
+  ['التنبيهات مش بتوصل', 'افتح «الإعدادات» وشغّل «إشعارات سطح المكتب»، ولو المتصفح سألك اختار «Allow». على الموبايل ضيف البرنامج للشاشة الرئيسية من قايمة المتصفح علشان التنبيهات تشتغل أحسن.'],
+  ['إزاي أفتح بالبصمة؟', 'من «الإعدادات» ← «حسابي» ← «الدخول بالبصمة أو الوش» ← «فعّل». بعد كده كل ما تفتح البرنامج على الجهاز ده هيطلب البصمة أو الوش.'],
+  ['كلّم حد من الدعم', null]
+];
+let supMsgs = [], supLocal = [], supThreads = [], supSel = null, supSelMsgs = [], supUnsub = null, supInit = false, supSeenAdmin = {};
+const supRef = uid => fs.collection('support').doc(uid);
+function supBadge() {
+  if (!me) return 0;
+  if (me.role === 'superadmin') return supThreads.filter(t => t.unreadAdmin).length;
+  const t = supThreads[0]; return t && t.unreadUser ? 1 : 0;
+}
+function supNotify(text) {
+  toast(text, 'افتح', () => { location.hash = '#support'; });
+  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('فكّرني · الدعم الفني', { body: text, icon: 'icons/pinshti.png' }); } catch (e) {}
+}
+function supStart() {
+  supMsgs = []; supLocal = []; supThreads = []; supSel = null; supSelMsgs = []; supInit = false;
+  if (me.role === 'superadmin') {
+    unsubs.push(fs.collection('support').onSnapshot(snap => {
+      const prev = new Set(supThreads.filter(t => t.unreadAdmin).map(t => t.id + t.lastAt));
+      supThreads = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.lastAt || 0) - (x.lastAt || 0));
+      if (supInit && supThreads.some(t => t.unreadAdmin && !prev.has(t.id + t.lastAt) && !(current === 'support' && supSel === t.id))) supNotify('رسالة جديدة في صندوق الدعم');
+      supInit = true; renderNav(); if (current === 'support') renderSupport();
+    }, () => {}));
+  } else {
+    unsubs.push(supRef(me.uid).onSnapshot(d => {
+      const was = supThreads[0]; supThreads = d.exists ? [{ id: d.id, ...d.data() }] : [];
+      const t = supThreads[0];
+      if (t && t.unreadUser && supInit && (!was || was.lastAt !== t.lastAt) && current !== 'support') supNotify('رد جديد من الدعم الفني');
+      supInit = true; renderNav(); if (current === 'support') { renderSupport(); supMarkRead(); }
+    }, () => {}));
+    unsubs.push(supRef(me.uid).collection('msgs').onSnapshot(snap => {
+      supMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => x.at - y.at);
+      if (current === 'support') renderSupport();
+    }, () => {}));
+  }
+}
+function supMarkRead() {
+  if (!me) return;
+  if (me.role === 'superadmin') { const t = supThreads.find(x => x.id === supSel); if (t && t.unreadAdmin) supRef(t.id).update({ unreadAdmin: false }).catch(() => {}); }
+  else { const t = supThreads[0]; if (t && t.unreadUser) supRef(me.uid).update({ unreadUser: false }).catch(() => {}); }
+}
+const supTime = at => { const d = new Date(at), t = d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); return iso(d) === todayIso() ? t : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' · ' + t; };
+const supBubble = (m, adminView) => {
+  const mine = adminView ? m.from === 'support' : m.from === 'user';
+  const isSup = m.from === 'support' || m.from === 'bot';
+  return '<div class="bub ' + (mine ? 'me' : 'them') + (isSup ? ' sup-side' : '') + (m.from === 'bot' ? ' bot' : '') + '">' +
+    (isSup && !adminView ? '<img src="icons/pinshti.png" alt="" class="bub-av" width="30" height="30">' : '') +
+    '<div><p>' + esc(m.text).replace(/\n/g, '<br>') + '</p><small>' + (m.at ? supTime(m.at) : '') + (m.from === 'bot' ? ' · رد تلقائي' : '') + '</small></div></div>';
+};
+function renderSupport() {
+  if (!me) return;
+  const admin = me.role === 'superadmin';
+  $('#supList').hidden = !admin; $('#supWrap').classList.toggle('admin', admin);
+  $('#supWa').hidden = admin; $('#supFaq').hidden = admin;
+  if (admin) {
+    $('#supList').innerHTML = '<h2>صندوق الدعم</h2>' + (supThreads.length ? supThreads.map(t =>
+      '<button type="button" class="sup-th' + (t.id === supSel ? ' on' : '') + (t.unreadAdmin ? ' new' : '') + '" data-th="' + esc(t.id) + '"><span class="av">' + esc((t.name || t.username || '؟').trim().charAt(0)) + '</span><span class="tx"><b>' + esc(t.name || t.username || '') + '</b><small>' + esc((t.lastFrom === 'support' ? 'أنت: ' : '') + (t.lastText || '')) + '</small></span><em>' + (t.lastAt ? supTime(t.lastAt) : '') + '</em></button>').join('')
+      : '<p class="hint">لسه مفيش رسايل من العملاء.</p>');
+    const t = supThreads.find(x => x.id === supSel);
+    $('#supTitle').textContent = t ? (t.name || t.username) : 'اختار محادثة';
+    $('#supSub').textContent = t ? '@' + (t.username || '') + ' · ردودك بتظهر باسم «الدعم الفني · بي نشتي»' : 'ردودك بتظهر للعميل باسم «الدعم الفني · بي نشتي» ولوجو الشركة بس';
+    $('#supMsgs').innerHTML = t ? supSelMsgs.map(m => supBubble(m, true)).join('') : '<div class="sup-empty">اختار محادثة من القايمة</div>';
+    $('#supForm').hidden = !t;
+  } else {
+    $('#supTitle').textContent = 'الدعم الفني · بي نشتي'; $('#supSub').textContent = 'متاحين ونرد عليك في أقرب وقت'; $('#supForm').hidden = false;
+    const hello = { from: 'bot', text: 'أهلاً ' + (me.displayName || '') + ' 👋\nإحنا الدعم الفني بتاع بي نشتي. اختار سؤال من تحت أو اكتب مشكلتك، وهنرد عليك هنا.', at: 0 };
+    const all = [...supMsgs, ...supLocal].sort((x, y) => x.at - y.at);
+    $('#supMsgs').innerHTML = supBubble(hello) + all.map(m => supBubble(m)).join('');
+    $('#supFaq').innerHTML = SUP_FAQ.map((f, i) => '<button type="button" class="chip" data-faq="' + i + '">' + f[0] + '</button>').join('');
+  }
+  const box = $('#supMsgs'); box.scrollTop = box.scrollHeight;
+}
+$('#supFaq').addEventListener('click', e => {
+  const b = e.target.closest('[data-faq]'); if (!b) return; const f = SUP_FAQ[+b.dataset.faq];
+  if (!f[1]) { $('#supText').value = 'محتاج أكلم حد من الدعم بخصوص: '; $('#supText').focus(); return; }
+  const now = Date.now(); supLocal.push({ from: 'user', text: f[0], at: now, local: true }, { from: 'bot', text: f[1] + '\n\nلو لسه محتاج مساعدة اكتبلنا هنا.', at: now + 1 });
+  renderSupport();
+});
+$('#supList').addEventListener('click', e => {
+  const b = e.target.closest('[data-th]'); if (!b) return; supSel = b.dataset.th; supSelMsgs = [];
+  if (supUnsub) supUnsub();
+  supUnsub = supRef(supSel).collection('msgs').onSnapshot(snap => { supSelMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => x.at - y.at); if (current === 'support') renderSupport(); }, () => {});
+  unsubs.push(() => { if (supUnsub) supUnsub(); supUnsub = null; });
+  renderSupport(); supMarkRead(); $('#supText').focus();
+});
+$('#supText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#supForm').requestSubmit(); } });
+$('#supForm').addEventListener('submit', async e => {
+  e.preventDefault(); const text = $('#supText').value.trim(); if (!text || !me) return;
+  const admin = me.role === 'superadmin', uid = admin ? supSel : me.uid; if (!uid) return;
+  const at = Date.now(); $('#supText').value = '';
+  try {
+    await supRef(uid).collection('msgs').add({ from: admin ? 'support' : 'user', text: text.slice(0, 2000), at });
+    const head = { lastAt: at, lastText: text.slice(0, 120), lastFrom: admin ? 'support' : 'user' };
+    if (admin) await supRef(uid).update({ ...head, unreadUser: true, unreadAdmin: false });
+    else {
+      await supRef(uid).set({ ...head, name: me.displayName || '', username: me.username || '', unreadAdmin: true, unreadUser: false });
+      if (!supMsgs.some(m => m.from === 'support') && !supLocal.some(m => m.ack)) { supLocal.push({ from: 'bot', text: 'وصلت رسالتك ✓ هنرد عليك هنا في أقرب وقت، وهيجيلك تنبيه أول ما نرد.', at: at + 1, ack: true }); renderSupport(); }
+    }
+  } catch (err) { $('#supText').value = text; toast(authErr(err)); }
 });
 
 /* first login: the temporary password must be replaced */
@@ -1076,31 +1324,34 @@ function renderUsers() {
   if (!me || me.role !== 'superadmin') { location.hash = '#home'; return; }
   const list = allUsers.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   $('#usersCount').textContent = ar(list.length) + ' حساب';
+  renderResetReqs();
   $('#usersBody').innerHTML = list.map(u => '<tr data-uid="' + esc(u.uid) + '"><td><b>' + esc(u.displayName || u.username) + '</b></td><td dir="ltr" style="text-align:right">' + esc(u.username) + '</td><td>' +
     (u.role === 'superadmin' ? '<span class="pill" style="--c:var(--accent)">سوبر أدمن</span>' : '<span class="pill" style="--c:var(--sub)">مستخدم</span>') + '</td><td>' +
     (u.disabled ? '<span class="pill" style="--c:var(--red)">موقوف</span>' : u.mustChangePw ? '<span class="pill" style="--c:#F59E0B">لسه ما دخلش</span>' : '<span class="pill" style="--c:var(--green)">شغّال</span>') + '</td><td style="white-space:nowrap">' + (u.createdAt ? fmtDate(iso(new Date(u.createdAt))) : '') + '</td><td><div class="two-inline">' +
     (u.uid === me.uid ? '<small>ده انت</small>' :
       '<button type="button" class="btn ghost sm" data-u="toggle">' + (u.disabled ? 'فعّل' : 'وقّف') + '</button>' +
+      (window.FAKKARNI_RESET_API ? '<button type="button" class="btn ghost sm" data-u="reset">كلمة سر جديدة</button>' : '') +
       '<button type="button" class="btn ghost sm" data-u="role">' + (u.role === 'superadmin' ? 'خليه مستخدم' : 'خليه سوبر أدمن') + '</button>') + '</div></td></tr>').join('');
 }
 $('#usersBody').addEventListener('click', async e => {
   const b = e.target.closest('[data-u]'); if (!b) return;
   const uid = b.closest('tr').dataset.uid, u = allUsers.find(x => x.uid === uid); if (!u) return;
+  if (b.dataset.u === 'reset') { openReset(u); return; }
   const patch = b.dataset.u === 'toggle' ? { disabled: !u.disabled } : { role: u.role === 'superadmin' ? 'user' : 'superadmin' };
   try { await fs.collection('users').doc(uid).update(patch); toast('اتحفظ'); } catch (err) { toast(authErr(err)); }
 });
 $('#newUserForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = $('#nuName').value.trim(), u = $('#nuUser').value.trim().toLowerCase(), pw = $('#nuPass').value.trim(), role = $('#nuRole').value, phone = waPhone($('#nuPhone').value);
+  const name = $('#nuName').value.trim(), u = cleanUser($('#nuUser').value), pw = $('#nuPass').value.trim(), role = $('#nuRole').value, phone = waPhone($('#nuPhone').value);
   if ($('#nuPhone').value.trim() && !phone) { toast('رقم الموبايل مش مظبوط'); return; }
-  if (!validUser(u)) { toast('اسم المستخدم من ٣ لـ ٣٠ حرف إنجليزي أو أرقام، أو إيميل'); return; }
+  if (!validUser(u)) { toast('اسم المستخدم لازم يبقى بالإنجليزي، ٣ حروف على الأقل. مثلاً: sandra.hany'); $('#nuUser').focus(); return; }
   if (pw.length < 8) { toast('كلمة السر لازم تبقى ٨ حروف على الأقل'); return; }
   const b = e.submitter; b.disabled = true;
   // a second app instance creates the account without signing the admin out
   const sec = firebase.apps.find(a => a.name === 'creator') || firebase.initializeApp(window.FAKKARNI_FIREBASE, 'creator');
   try {
     const cred = await sec.auth().createUserWithEmailAndPassword(toEmail(u), pw);
-    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, mustChangePw: true, createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
+    await fs.collection('users').doc(cred.user.uid).set({ username: u, displayName: name || u, role, disabled: false, mustChangePw: true, phone: phone || '', createdAt: Date.now(), createdBy: me.uid, settings: defaults() });
     await sec.auth().signOut();
     const who = name || u, text = 'أهلاً ' + who + ' 👋\nاتعملك حساب على برنامج فكّرني للتنبيهات.\n\nادخل من اللينك ده:\n' + location.origin + '\n\nاسم المستخدم:\n' + u + '\n\nكلمة السر المؤقتة:\n' + pw + '\n\nأول ما تدخل هيطلب منك تختار كلمة سر جديدة.';
     $('#nuDoneT').textContent = 'اتعمل حساب ' + who; $('#nuMsg').textContent = text;
