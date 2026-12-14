@@ -95,6 +95,7 @@
             <thead><tr><th scope="col">الاسم</th><th scope="col">اسم المستخدم</th><th scope="col">الصلاحية</th><th scope="col">الحالة</th><th scope="col">اتعمل</th><th scope="col"><span class="sr">إجراءات</span></th></tr></thead>
             <tbody id="usersBody"></tbody>
           </table></div>
+          <section class="panel reqs" id="resetReqs" hidden></section>
           <p class="hint">كل مستخدم بيشوف المواعيد والمستندات بتاعته بس. الحساب الموقوف مبيقدرش يدخل. لو حد نسي كلمة السر، وقّف حسابه واعمله حساب جديد، أو غيّرها من لوحة Firebase.</p>
         </div>
         <form class="panel imp-side form-plain" id="newUserForm" autocomplete="off">
@@ -150,6 +151,7 @@
             <label class="field"><span>كلمة السر الجديدة</span><input id="pwNew" type="password" minlength="8" autocomplete="new-password" form="pwForm"></label>
           </div>
           <button type="submit" class="btn ghost" form="pwForm">غيّر كلمة السر</button>
+          <div class="bio-set" id="bioSet" hidden><span class="bio-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a8 8 0 0 1-1.2 4.2M8.5 8.5A5 5 0 0 1 17 12v1.5M7 12a5 5 0 0 1 .4-2M16.6 17a11 11 0 0 0 .4-2M4.5 9A8 8 0 0 1 19.6 8M3.5 14.5A11 11 0 0 0 4 12M9 21c.8-1.2 1.4-2.5 1.7-4"/></svg></span><div><b>الدخول بالبصمة أو الوش</b><small id="bioTxt">افتح البرنامج على الجهاز ده بـ Face ID أو البصمة بدل كلمة السر</small></div><button type="button" class="btn ghost sm" id="bioBtn">فعّل</button></div>
           <a class="btn ghost" href="#users" id="usersLink" hidden>إدارة المستخدمين</a>
           <button type="button" class="btn danger" data-logout>خروج</button>
         </fieldset>
@@ -290,7 +292,26 @@
       <label class="field"><span>كلمة السر</span><span class="pw"><input id="lPass" type="password" required autocomplete="current-password"><button type="button" class="pw-eye" aria-label="اظهر كلمة السر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></button></span></label>
       <p class="auth-msg" role="alert"></p>
       <button type="submit" class="btn primary big">دخول</button>
+      <button type="button" class="linkbtn" id="forgotLink">نسيت كلمة السر؟</button>
     </form>
+
+    <form class="auth-pane form-plain" data-pane="forgot" id="forgotForm" hidden>
+      <h1>نسيت كلمة السر؟</h1>
+      <p class="hint">اكتب اسم المستخدم بتاعك. لو حسابك بإيميل هنبعتلك لينك تغيّرها بنفسك، ولو باسم مستخدم الطلب هيوصل للأدمن.</p>
+      <label class="field"><span>اسم المستخدم أو الإيميل</span><input id="fgUser" required dir="ltr" maxlength="60" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+      <p class="auth-msg" role="alert"></p>
+      <button type="submit" class="btn primary big">ابعت الطلب</button>
+      <button type="button" class="btn ghost" id="fgBack">رجوع للدخول</button>
+    </form>
+
+    <div class="auth-pane" data-pane="lock" hidden>
+      <div class="lock-av" id="lockAv">؟</div>
+      <h1 id="lockName">أهلاً</h1>
+      <p class="hint">افتح فكّرني بالبصمة أو الوش</p>
+      <button type="button" class="bio-big" id="lockGo" aria-label="افتح بالبصمة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a8 8 0 0 1-1.2 4.2M8.5 8.5A5 5 0 0 1 17 12v1.5M7 12a5 5 0 0 1 .4-2M16.6 17a11 11 0 0 0 .4-2M4.5 9A8 8 0 0 1 19.6 8M3.5 14.5A11 11 0 0 0 4 12M9 21c.8-1.2 1.4-2.5 1.7-4"/></svg></button>
+      <p class="auth-msg" role="alert"></p>
+      <button type="button" class="btn ghost" data-logout>ادخل بكلمة السر</button>
+    </div>
 
     <form class="auth-pane form-plain" data-pane="setup" id="setupForm" hidden>
       <h1>أول مرة؟ اعمل حساب السوبر أدمن</h1>

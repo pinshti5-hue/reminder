@@ -463,3 +463,28 @@ body.locked{overflow:hidden}
 .field-hint.ok{color:var(--green)}
 .field-hint.warn{color:#F59E0B;font-weight:600}
 .field-hint b{font-family:ui-monospace,Consolas,monospace}
+/* biometric unlock + forgot password */
+.bio-set{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--glass);border:1px solid var(--line)}
+.bio-set.on{border-color:color-mix(in srgb,var(--green) 50%,transparent)}
+.bio-set>div{flex:1;display:flex;flex-direction:column;line-height:1.5}
+.bio-set small{color:var(--sub)}
+.bio-ic{width:42px;height:42px;border-radius:14px;flex:none;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#4F7CFF,#A855F7)}
+.bio-set.on .bio-ic{background:linear-gradient(135deg,#10B981,#22D3EE)}
+.bio-ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.linkbtn{background:none;border:0;padding:4px;color:var(--accent);font:inherit;font-size:14px;cursor:pointer;align-self:center}
+.linkbtn:hover{text-decoration:underline}
+.auth-msg.good{color:var(--green)}
+[data-pane=lock]{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
+[data-pane=lock][hidden]{display:none}
+.lock-av{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font:800 30px "Readex Pro",sans-serif;color:#fff;background:linear-gradient(135deg,#F472B6,#F97316);box-shadow:0 0 0 3px #E9C66A}
+.bio-big{width:104px;height:104px;border-radius:30px;border:0;cursor:pointer;display:grid;place-items:center;color:#2A1E05;background:linear-gradient(180deg,#FBE7A8,#D9B45A 55%,#B8892B);box-shadow:0 12px 30px rgba(217,180,90,.45);transition:transform .2s}
+.bio-big:hover{transform:scale(1.04)}
+.bio-big svg{width:58px;height:58px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.bio-big.scan{animation:bioPulse 1.1s ease-in-out infinite}
+@keyframes bioPulse{50%{box-shadow:0 0 0 14px rgba(233,198,106,.18),0 12px 30px rgba(217,180,90,.45)}}
+.reqs{margin-top:14px;display:flex;flex-direction:column;gap:10px}
+.reqs h2 em{font-style:normal;font-size:13px;padding:2px 9px;border-radius:99px;background:var(--red);color:#fff;margin-inline-start:6px}
+.req{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--red) 8%,transparent);border:1px solid color-mix(in srgb,var(--red) 35%,transparent)}
+.req>div{flex:1;line-height:1.6}
+.req small{color:var(--sub);margin-inline-start:4px}
+.req-ic{width:30px;height:30px;border-radius:10px;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;background:var(--red)}
