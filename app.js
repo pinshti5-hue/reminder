@@ -720,7 +720,7 @@ function loadSheet() {
   let hi = aoa.findIndex(r => r.filter(c => String(c).trim() !== '').length >= 2); if (hi < 0) hi = 0;
   imp.headers = (aoa[hi] || []).map((h, k) => String(h).trim() || 'عمود ' + ar(k + 1));
   imp.rows = aoa.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''));
-  imp.map = {}; const used = new Set();
+  imp.map = {}; imp.fix = {}; const used = new Set();
   for (const [key, , re] of FIELDS) {
     let k = imp.headers.findIndex((h, j) => !used.has(j) && re.test(h));
     if (key === 'date') { const cands = imp.headers.map((h, j) => j).filter(j => !used.has(j) && re.test(imp.headers[j])); k = cands.find(j => imp.rows.slice(0, 10).filter(r => !parseDateCell(r[j]).err).length >= 1) ?? k; }
@@ -729,13 +729,15 @@ function loadSheet() {
 }
 function buildRows() {
   const m = imp.map, existing = new Set(db.items.map(i => i.name + '|' + i.date));
-  return imp.rows.map(r => {
-    const name = m.name != null ? String(r[m.name]).trim() : '';
-    const dt = m.date != null ? parseDateCell(r[m.date]) : { err: 'اختار عمود التاريخ' };
+  const fix = imp.fix || {};
+  return imp.rows.map((r, k) => {
+    const f = fix[k] || {};
+    const name = f.name != null ? f.name.trim() : m.name != null ? String(r[m.name] ?? '').trim() : '';
+    const dt = f.date ? { v: f.date } : m.date != null ? parseDateCell(r[m.date]) : { err: 'اختار عمود التاريخ' };
     const type = m.type != null ? parseType(r[m.type], imp.dtype) : imp.dtype;
     const cy = m.cycle != null ? parseCycle(r[m.cycle]) : null;
-    const err = !name ? 'مفيش اسم' : dt.err || null;
-    return { name, date: dt.v, type, cycle: type === 'appt' ? 0 : (cy == null ? 12 : cy), time: m.time != null ? parseTimeCell(r[m.time]) : '', notes: m.notes != null ? String(r[m.notes]).trim() : '', err, dup: !err && existing.has(name + '|' + dt.v) };
+    const err = f.skip ? 'هيتساب' : !name ? 'مفيش اسم' : dt.err || null;
+    return { k, skip: !!f.skip, name, date: dt.v, type, cycle: type === 'appt' ? 0 : (cy == null ? 12 : cy), time: m.time != null ? parseTimeCell(r[m.time]) : '', notes: m.notes != null ? String(r[m.notes]).trim() : '', err, dup: !err && existing.has(name + '|' + dt.v) };
   });
 }
 function renderImport() {
@@ -764,7 +766,8 @@ function renderImport() {
     $('#again').addEventListener('click', () => { imp = { step: 1 }; renderImport(); });
     return;
   }
-  const rows = buildRows(), good = rows.filter(r => !r.err && !r.dup), bad = rows.filter(r => r.err), dups = rows.filter(r => r.dup);
+  const rows = buildRows(), good = rows.filter(r => !r.err && !r.dup), bad = rows.filter(r => r.err && !r.skip), dups = rows.filter(r => r.dup), skipped = rows.filter(r => r.skip);
+  const fixList = imp.map.date != null ? rows.filter(r => (r.err && r.err !== 'اختار عمود التاريخ') || (imp.fix && imp.fix[r.k])).slice(0, 200) : [];
   const hOpts = sel => '<option value="">ما تستخدمش</option>' + imp.headers.map((h, j) => '<option value="' + j + '"' + (sel === j ? ' selected' : '') + '>' + esc(h) + '</option>').join('');
   const sample = j => { const r = imp.rows.find(r => String(r[j] ?? '').trim() !== ''); if (!r) return ''; const v = r[j]; return typeof v === 'number' && imp.map.date === j ? (parseDateCell(v).v ? fmtDate(parseDateCell(v).v) : v) : String(v).slice(0, 40); };
   const soon = good.filter(r => r.type !== 'appt' && daysLeft(r.date) <= 30).length;
@@ -774,13 +777,21 @@ function renderImport() {
     '<div class="scroll"><table class="t map"><thead><tr><th scope="col" style="width:30%">الخانة في فكّرني</th><th scope="col" style="width:36%">عمود الإكسل</th><th scope="col" style="width:34%">مثال من الملف</th></tr></thead><tbody>' +
     FIELDS.map(([k, l, , req]) => '<tr><td><b>' + l + '</b>' + (req ? ' <small style="color:var(--red)">مطلوب</small>' : '') + '</td><td><select data-map="' + k + '" aria-label="' + l + '">' + hOpts(imp.map[k]) + '</select></td><td class="muted">' + esc(imp.map[k] != null ? sample(imp.map[k]) : '') + '</td></tr>').join('') +
     '</tbody></table></div>' +
-    '<div class="row-between" style="margin-top:10px"><h2>معاينة أول ' + ar(pv.length) + ' صفوف من ' + ar(rows.length) + '</h2>' + (bad.length ? '<small style="color:var(--red);font-weight:600">' + ar(bad.length) + ' صف محتاج تصليح في الملف</small>' : '<small style="color:var(--green);font-weight:600">كل الصفوف سليمة</small>') + '</div>' +
+    '<div class="row-between" style="margin-top:10px"><h2>معاينة أول ' + ar(pv.length) + ' صفوف من ' + ar(rows.length) + '</h2>' + (bad.length ? '<small style="color:var(--red);font-weight:600">' + ar(bad.length) + ' صف محتاج تصليح، تقدر تصلّحه تحت</small>' : '<small style="color:var(--green);font-weight:600">كل الصفوف سليمة</small>') + '</div>' +
     '<div class="scroll"><table class="t"><thead><tr><th scope="col">الاسم</th><th scope="col">القسم</th><th scope="col">التاريخ</th><th scope="col">التجديد</th><th scope="col">الحالة</th></tr></thead><tbody>' +
     pv.map(r => {
       const c = r.err ? 'var(--red)' : r.dup ? 'var(--sub)' : colorOf(r);
       return '<tr class="' + (r.err ? 'bad' : '') + '"><td><b>' + esc(r.name || '—') + '</b></td><td>' + TYPES[r.type].label + '</td><td style="white-space:nowrap">' + (r.date ? fmtDate(r.date) + (r.time ? ' ' + timeStr(r.time) : '') : '—') + '</td><td>' + (r.type === 'appt' ? '—' : r.cycle ? 'كل ' + cycleLabel(r.cycle) : 'مش بيتجدد') + '</td><td><span class="pill" style="--c:' + c + '">' + esc(r.err || (r.dup ? 'موجود قبل كده' : leftText(r))) + '</span></td></tr>';
     }).join('') + '</tbody></table></div>' +
-    (bad.length > 0 && bad.some(b => !pv.includes(b)) ? '<details><summary class="muted" style="cursor:pointer">كل الصفوف اللي فيها مشكلة (' + ar(bad.length) + ')</summary><ul>' + bad.map(b => '<li>' + esc(b.name || 'صف من غير اسم') + ': ' + esc(b.err) + '</li>').join('') + '</ul></details>' : '') +
+    (fixList.length ? '<section class="panel fixp" id="fixp"><div class="row-between"><h2>صلّح الصفوف اللي فيها مشكلة</h2><small style="font-weight:600;color:' + (bad.length ? 'var(--red)' : 'var(--green)') + '">' + (bad.length ? ar(bad.length) + ' لسه محتاجين تصليح' : 'كله اتصلّح') + '</small></div>' +
+      '<p class="hint">اكتب الاسم أو التاريخ الصح هنا، والصف هيتضاف مع الباقي. أو دوس «سيبه» لو مش عايزه.</p>' +
+      fixList.map(r => { const raw = imp.rows[r.k], st = r.skip ? ['var(--sub)', 'هيتساب'] : r.err ? ['var(--red)', r.err] : r.dup ? ['var(--sub)', 'موجود قبل كده'] : ['var(--green)', 'اتصلّح ✓'];
+        const rawDate = imp.map.date != null ? String(raw[imp.map.date] ?? '').trim() : '';
+        return '<div class="fixrow' + (r.skip ? ' skipped' : '') + '" data-k="' + r.k + '"><span class="pill" style="--c:' + st[0] + '">' + esc(st[1]) + '</span>' +
+          '<input data-f="name" value="' + esc(r.name) + '" placeholder="اكتب الاسم" aria-label="الاسم"' + (r.skip ? ' disabled' : '') + '>' +
+          '<input data-f="date" type="date" value="' + esc(r.date || '') + '" aria-label="التاريخ"' + (r.skip ? ' disabled' : '') + '>' +
+          '<small class="raw">صف ' + ar(r.k + 2) + (rawDate ? ' · في الملف: ' + esc(rawDate.slice(0, 20)) : '') + '</small>' +
+          '<button type="button" class="btn ghost sm" data-skip>' + (r.skip ? 'رجّعه' : 'سيبه') + '</button></div>'; }).join('') + '</section>' : '') +
     '</div><aside class="imp-side">' +
     '<div class="filecard"><div class="xls">XLS</div><div style="flex:1"><b style="overflow-wrap:anywhere">' + esc(imp.file.name) + '</b><br><small>' + (imp.wb.SheetNames.length > 1 ? '<select id="sheetSel" aria-label="الشيت" style="height:32px;border-radius:8px;border:1px solid var(--line);background:var(--card)">' + imp.wb.SheetNames.map(n => '<option' + (n === imp.sheet ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select> · ' : 'شيت «' + esc(imp.sheet) + '» · ') + ar(rows.length) + ' صف · ' + ar(imp.headers.length) + ' أعمدة</small></div><button type="button" class="btn ghost" id="chg">غيّر</button></div>' +
     '<div class="panel" style="display:flex;flex-direction:column;gap:14px"><h2>التنبيهات لكل الصفوف</h2>' +
@@ -796,10 +807,28 @@ function renderImport() {
   const ds = $('#dtype'); if (ds) ds.addEventListener('change', () => { imp.dtype = ds.value; renderImport(); });
   const ss = $('#sheetSel'); if (ss) ss.addEventListener('change', () => { imp.sheet = ss.value; imp.auto = 0; loadSheet(); renderImport(); });
   $('#chg').addEventListener('click', () => { imp = { step: 1 }; renderImport(); });
+  const fp = $('#fixp');
+  if (fp) {
+    fp.addEventListener('change', e => {
+      const inp = e.target.closest('[data-f]'); if (!inp) return;
+      const k = +inp.closest('[data-k]').dataset.k, f = (imp.fix ||= {})[k] ||= {};
+      if (inp.dataset.f === 'date') { if (inp.value) f.date = inp.value; else delete f.date; } else f.name = inp.value;
+      setTimeout(() => { // re-render, then put the cursor back where the person moved it
+        const a = document.activeElement, ak = a && a.closest && a.closest('[data-k]') ? a.closest('[data-k]').dataset.k : null, af = a && a.dataset ? a.dataset.f : null;
+        renderImport();
+        if (ak != null && af) { const t = $('#fixp [data-k="' + ak + '"] [data-f="' + af + '"]'); if (t) t.focus(); }
+      });
+    });
+    fp.addEventListener('click', e => {
+      const b = e.target.closest('[data-skip]'); if (!b) return;
+      const k = +b.closest('[data-k]').dataset.k, f = (imp.fix ||= {})[k] ||= {};
+      f.skip = !f.skip; renderImport();
+    });
+  }
   $('#doImport').addEventListener('click', () => {
     snapshot();
     good.forEach(r => db.items.push({ id: uid(), type: r.type, name: r.name.slice(0, 120), date: r.date, time: r.time, cycle: r.cycle, offs: r.type === 'appt' ? [1] : [...imp.offs], notes: r.notes.slice(0, 1000), source: imp.file.name }));
-    save(); imp = { step: 4, added: good.length, skipped: bad.length + dups.length }; render(); askNotifSoft();
+    save(); imp = { step: 4, added: good.length, skipped: bad.length + dups.length + skipped.length }; render(); askNotifSoft();
   });
 }
 async function template() {
