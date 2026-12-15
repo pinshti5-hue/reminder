@@ -1,5 +1,5 @@
-// Fakkarni service worker: offline app shell + notification actions.
-const CACHE = 'fakkarni-v11';
+// Fakkarni service worker: offline app shell, reminders by push (app closed), notification actions.
+const CACHE = 'fakkarni-v12';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/badge-96.png', 'icons/pinshti.png'];
 
 self.addEventListener('install', e => {
@@ -40,4 +40,13 @@ self.addEventListener('notificationclick', e => {
     const q = id ? '?act=' + encodeURIComponent(act) + '&id=' + encodeURIComponent(id) : '';
     return self.clients.openWindow('./' + q + '#home');
   }));
+});
+
+// A reminder sent by the server (Firebase Cloud Messaging, data message) while the app may be closed.
+self.addEventListener('push', e => {
+  let j = {}; try { j = e.data ? e.data.json() : {}; } catch (err) { j = { data: { body: e.data ? e.data.text() : '' } }; }
+  const d = j.data || {}, n = j.notification || {};
+  const title = d.title || n.title || 'فكّرني', key = d.key || 'push:' + Date.now(), id = d.id || null;
+  const actions = id ? [{ action: 'done', title: d.appt === '1' ? 'تمام' : 'اتجددت' }, { action: 'snooze', title: 'فكّرني بكرة' }] : [];
+  e.waitUntil(self.registration.showNotification(title, { body: d.body || n.body || '', tag: key, dir: 'rtl', lang: 'ar', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { id }, requireInteraction: d.urgent === '1', actions }));
 });

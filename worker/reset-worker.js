@@ -10,9 +10,16 @@
 //   ALLOWED_ORIGINS   (Text)    https://reminder.pinshti.com
 //
 // The service account key never goes into GitHub or the app; it lives only in this Worker's secrets.
+//
+// Reminders while the app is closed: add a Cron Trigger "* * * * *" (Settings → Trigger events).
+// Every minute the Worker sends a push (Firebase Cloud Messaging) to each user's registered devices
+// for the reminders that just became due (see runPush below).
 
 export default {
-  async fetch(req, env) {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runPush(env, event.scheduledTime || Date.now()).catch(e => console.error('push', e && e.message)));
+  },
+  async fetch(req, env, ctx) {
     const allowed = String(env.ALLOWED_ORIGINS || 'https://reminder.pinshti.com').split(',').map(s => s.trim()).filter(Boolean);
     const origin = req.headers.get('Origin') || '';
     const cors = {
@@ -25,7 +32,7 @@ export default {
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (req.method === 'GET') return json({ ok: true, service: 'fakkarni-reset', configured: !!(env.SERVICE_ACCOUNT && env.FIREBASE_API_KEY) });
+    if (req.method === 'GET') return json({ ok: true, service: 'fakkarni-reset', configured: !!(env.SERVICE_ACCOUNT && env.FIREBASE_API_KEY), push: true });
     if (req.method !== 'POST') return json({ error: 'method' }, 405);
     if (!allowed.includes(origin)) return json({ error: 'origin' }, 403);
 
@@ -36,6 +43,7 @@ export default {
     const idToken = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     let body = {};
     try { body = await req.json(); } catch (e) { /* empty */ }
+    if (body && body.action === 'test-push') return testPush(idToken, sa, env, json, ctx);
     const uid = body && body.uid;
     if (!idToken || typeof uid !== 'string' || !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) return json({ error: 'bad-request' }, 400);
 
@@ -112,4 +120,99 @@ async function googleToken(sa) {
   });
   if (!res.ok) throw new Error('token');
   return (await res.json()).access_token;
+}
+
+/* ---------------- reminders by push ---------------- */
+// The app keeps one small doc per user, pushq/{uid} = { next, events: [{ key, when, title, body, id, appt, urgent }] },
+// listing that user's reminders for the coming weeks. Each run reads only the docs whose "next" time has come
+// (so the free Firestore quota is barely touched), pushes what is due, and moves "next" on.
+
+// Firestore REST values -> plain JS
+function val(v) {
+  if (!v) return undefined;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('nullValue' in v) return null;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(val);
+  if ('mapValue' in v) return obj(v.mapValue.fields);
+  if ('timestampValue' in v) return v.timestampValue;
+  return undefined;
+}
+const obj = f => { const o = {}; for (const k in (f || {})) o[k] = val(f[k]); return o; };
+const lastId = name => name.split('/').pop();
+
+async function api(sa) {
+  const token = await googleToken(sa);
+  const H = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  const root = 'https://firestore.googleapis.com/v1/projects/' + sa.project_id + '/databases/(default)/documents';
+  const query = async (parent, structuredQuery) => {
+    const r = await fetch((parent ? root + '/' + parent : root) + ':runQuery', { method: 'POST', headers: H, body: JSON.stringify({ structuredQuery }) });
+    if (!r.ok) throw new Error('query ' + r.status);
+    return (await r.json()).filter(x => x.document).map(x => ({ _name: x.document.name, _id: lastId(x.document.name), _updated: x.document.updateTime, ...obj(x.document.fields) }));
+  };
+  const devices = uid => query('users/' + uid, { from: [{ collectionId: 'devices' }] }).then(l => l.filter(d => d.token));
+  const send = async (dev, msg) => {
+    const data = {}; for (const k of ['key', 'title', 'body', 'id', 'appt', 'urgent']) data[k] = String(msg[k] ?? '');
+    const r = await fetch('https://fcm.googleapis.com/v1/projects/' + sa.project_id + '/messages:send', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ message: { token: dev.token, data, webpush: { headers: { Urgency: 'high', TTL: '43200' } } } })
+    });
+    if (r.status === 404 || r.status === 410 || (r.status === 400 && /UNREGISTERED|registration token/i.test(await r.text()))) {
+      await fetch('https://firestore.googleapis.com/v1/' + dev._name, { method: 'DELETE', headers: H }).catch(() => {});
+      return 'gone';
+    }
+    return r.ok ? 'ok' : 'err ' + r.status;
+  };
+  return { H, root, query, devices, send };
+}
+
+export async function runPush(env, now) {
+  let sa; try { sa = JSON.parse(env.SERVICE_ACCOUNT || ''); } catch (e) { return { error: 'not-configured' }; }
+  const { H, root, query, devices, send } = await api(sa);
+  const queues = await query('', {
+    from: [{ collectionId: 'pushq' }],
+    where: { fieldFilter: { field: { fieldPath: 'next' }, op: 'LESS_THAN_OR_EQUAL', value: { integerValue: String(now) } } },
+    limit: 10
+  });
+  let sent = 0; const res = [];
+  for (const q of queues) {
+    const uid = q._id, events = Array.isArray(q.events) ? q.events : [];
+    // older than 30 minutes = missed (the Worker was down); the app still shows it when opened
+    const due = events.filter(e => e && e.when <= now && e.when > now - 30 * 60e3);
+    const later = events.filter(e => e && e.when > now).map(e => e.when);
+    if (due.length && sent < 35) {
+      const ur = await fetch(root + '/users/' + uid, { headers: H });
+      const u = ur.ok ? obj((await ur.json()).fields) : null;
+      if (u && !u.disabled) {
+        const gone = new Set();
+        for (const d of await devices(uid)) for (const e of due) {
+          if (sent >= 35 || gone.has(d._name)) continue; // free plan: 50 outgoing requests per run
+          sent++; const x = await send(d, e); res.push(x); if (x === 'gone') gone.add(d._name);
+        }
+      }
+    }
+    // move "next" on, unless the app rewrote the queue meanwhile (then its own "next" stands)
+    await fetch('https://firestore.googleapis.com/v1/' + q._name + '?updateMask.fieldPaths=next&currentDocument.updateTime=' + encodeURIComponent(q._updated), {
+      method: 'PATCH', headers: H, body: JSON.stringify({ fields: { next: { integerValue: String(later.length ? Math.min(...later) : 9e15) } } })
+    }).catch(() => {});
+  }
+  return { queues: queues.length, sent, res };
+}
+
+async function testPush(idToken, sa, env, json, ctx) {
+  const lk = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FIREBASE_API_KEY), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken })
+  });
+  if (!lk.ok) return json({ error: 'unauthenticated' }, 401);
+  const uid = ((((await lk.json()).users || [])[0]) || {}).localId;
+  if (!uid) return json({ error: 'unauthenticated' }, 401);
+  const { devices, send } = await api(sa);
+  const devs = await devices(uid);
+  if (!devs.length) return json({ error: 'no-devices' }, 404);
+  const msg = { key: 'test:' + Date.now(), title: 'كده الإشعارات شغالة والبرنامج مقفول', body: 'هيوصلك تنبيه زي ده في ميعاد كل حاجة، حتى لو البرنامج مقفول.', id: '', appt: 0, urgent: 0 };
+  // wait a little so the person has time to close the app
+  ctx.waitUntil(new Promise(r => setTimeout(r, 15000)).then(() => Promise.all(devs.map(d => send(d, msg)))));
+  return json({ ok: true, devices: devs.length });
 }

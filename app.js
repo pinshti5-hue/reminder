@@ -91,7 +91,7 @@ function commit() {
   synced = now;
 }
 const syncErr = e => { console.error(e); toast('مقدرناش نحفظ على السيرفر، اتأكد من الإنترنت'); };
-const save = () => { saveLocal(); commit(); };
+const save = () => { saveLocal(); commit(); if (pushOn) pushQueue(); };
 // document photos: compressed JPEG stored as a separate Firestore doc (keeps item docs small)
 const idb = {
   get: async id => {
@@ -570,6 +570,8 @@ let swReg = null;
 async function notify(key, title, body, opt) {
   $('#fab').classList.remove('ping'); void $('#fab').offsetWidth; $('#fab').classList.add('ping');
   if (!('Notification' in window) || Notification.permission !== 'granted') { toast(title); return; }
+  // this device gets reminders from the server (even with the app closed): don't show them twice
+  if (pushOn && !/^test:/.test(key)) { if (!document.hidden) toast(title); return; }
   const o = { body, tag: key, dir: 'rtl', lang: 'ar', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { id: opt.id || null }, requireInteraction: !!opt.urgent };
   try {
     if (swReg) await swReg.showNotification(title, { ...o, actions: opt.id ? [{ action: 'done', title: opt.appt ? 'تمام' : 'اتجددت' }, { action: 'snooze', title: 'فكّرني بكرة' }] : [] });
@@ -611,19 +613,94 @@ function tick() {
 function notifUi() {
   const ok = 'Notification' in window && Notification.permission === 'granted';
   $('#notifSwitch').classList.toggle('on', ok);
-  $('#notifState').textContent = !('Notification' in window) ? 'المتصفح ده مش بيدعمها' : ok ? 'شغّالة · ملخص الصبح ' + timeStr(db.settings.morning) : Notification.permission === 'denied' ? 'مقفولة من إعدادات المتصفح' : 'دوس عشان تفعّلها';
+  $('#notifState').textContent = !('Notification' in window) ? (isIOS && !standalone() ? 'على الآيفون: ثبّت البرنامج على الشاشة الرئيسية الأول' : 'المتصفح ده مش بيدعمها')
+    : ok ? (pushOn ? 'شغّالة حتى والبرنامج مقفول · ملخص الصبح ' : isIOS && !standalone() && window.FAKKARNI_VAPID ? 'شغّالة والبرنامج مفتوح بس. ثبّته على الشاشة الرئيسية علشان توصلك وهو مقفول · ' : 'شغّالة · ملخص الصبح ') + timeStr(db.settings.morning)
+    : Notification.permission === 'denied' ? 'مقفولة من إعدادات المتصفح' : 'دوس عشان تفعّلها';
+}
+
+/* ---------- reminders while the app is closed (push from the server) ---------- */
+// This device registers with Firebase Cloud Messaging (users/{uid}/devices), and the app keeps pushq/{uid}:
+// the coming weeks' reminders with their exact times. A Cloudflare Worker checks every minute and pushes what is due.
+let pushOn = false, pushToken = '', pushQT = 0;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const devId = async t => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join(''); };
+async function pushSetup() {
+  try {
+    if (!me || !userRef || !window.FAKKARNI_VAPID || !window.firebase || !firebase.messaging) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+    if (!(await firebase.messaging.isSupported())) return;
+    const reg = await navigator.serviceWorker.ready;
+    const token = await firebase.messaging().getToken({ vapidKey: window.FAKKARNI_VAPID, serviceWorkerRegistration: reg });
+    if (!token || !me) return;
+    const k = 'fakkarni.push.' + me.uid; let prev = {}; try { prev = JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { /* ignore */ }
+    if (prev.t !== token || Date.now() - (prev.at || 0) > 7 * 864e5) {
+      await userRef.collection('devices').doc(await devId(token)).set({ token, tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo').slice(0, 59), ua: navigator.userAgent.slice(0, 200), at: Date.now() });
+      localStorage.setItem(k, JSON.stringify({ t: token, at: Date.now() }));
+    }
+    pushToken = token; pushOn = true; notifUi(); pushQueueNow();
+  } catch (e) { console.warn('push', e); }
+}
+async function pushForget() { // on sign-out this device stops getting this person's reminders
+  try { if (pushToken && userRef) await userRef.collection('devices').doc(await devId(pushToken)).delete(); if (me) localStorage.removeItem('fakkarni.push.' + me.uid); } catch (e) { /* offline */ }
+  pushOn = false; pushToken = '';
+}
+// the reminders tick() would show, with their exact times, for (from, to]
+function upcoming(from, to) {
+  const s = db.settings, out = [];
+  const [ah, am] = s.alertTime.split(':').map(Number), [mh, mm] = s.morning.split(':').map(Number);
+  const at = (d, h, m) => { const x = parse(d); x.setHours(h, m, 0, 0); return x.getTime(); };
+  const add = (key, when, title, body, opt) => { if (when > from && when <= to) out.push({ key, when, title, body, id: opt.id || '', appt: opt.appt ? 1 : 0, urgent: opt.urgent ? 1 : 0 }); };
+  const live = active().filter(i => i.date), t0 = iso(new Date(from)), tEnd = iso(new Date(to)), lateEnd = addDays(t0, 7);
+  if (live.length && s.dailyScreen) for (let t = t0; t <= tEnd; t = addDays(t, 1)) add('morning:' + t, at(t, mh, mm), 'صباح الخير، خطة النهارده جاهزة', 'اضغط تشوف حاجات النهارده.', {});
+  for (const i of live) {
+    const snoozed = t => i.snooze && i.snooze > t;
+    if (i.type === 'appt') {
+      if (i.time && !snoozed(i.date)) add(i.id + ':' + i.date + ':' + i.time + ':lead', apptTime(i) - s.lead * 60e3, i.name + ' الساعة ' + timeStr(i.time), (s.lead > 0 ? 'كمان ' + ar(s.lead) + ' دقيقة' : 'دلوقتي') + (i.notes ? ' · ' + i.notes : ''), { id: i.id, appt: true, urgent: true });
+      for (const o of i.offs || []) { const t = addDays(i.date, -o); if (!snoozed(t)) add(i.id + ':' + i.date + ':o' + o, at(t, ah, am), 'فكّرني: ' + i.name + (o === 1 ? ' بكرة' : ' بعد ' + nWithUnit(o)), fmtDayMonth(i.date) + (i.time ? ' الساعة ' + timeStr(i.time) : ''), { id: i.id, appt: true }); }
+      continue;
+    }
+    for (const o of [...(i.offs || []), 0]) { const t = addDays(i.date, -o); if (!snoozed(t)) add(i.id + ':' + i.date + ':o' + o, at(t, ah, am), i.name + (o === 0 ? ': آخر يوم النهارده' : ' هيخلص بعد ' + nWithUnit(o)), 'آخر يوم ' + fmtDayMonth(i.date) + '.' + (i.notes ? ' ' + i.notes : ''), { id: i.id, urgent: o <= 7 }); }
+    // overdue: a reminder every day, for the next week (the list is refreshed whenever the app opens)
+    const first = addDays(i.date, 1);
+    for (let t = first > t0 ? first : t0; t <= tEnd && t <= lateEnd; t = addDays(t, 1)) if (!snoozed(t)) {
+      const late = Math.round((parse(t) - parse(i.date)) / 864e5);
+      add(i.id + ':' + i.date + ':late:' + t, at(t, ah, am), i.name + ' متأخر ' + nWithUnit(late), 'خلص ' + fmtDate(i.date) + '. جدّده في أقرب وقت.', { id: i.id, urgent: true });
+    }
+  }
+  return out.sort((x, y) => x.when - y.when).slice(0, 400);
+}
+const pushQueue = () => { clearTimeout(pushQT); pushQT = setTimeout(pushQueueNow, 1500); };
+async function pushQueueNow() {
+  if (!pushOn || !me || !fs) return;
+  const now = Date.now(), ev = upcoming(now, now + 35 * 864e5), js = JSON.stringify(ev), k = 'fakkarni.pushq.' + me.uid;
+  let last = null; try { last = JSON.parse(localStorage.getItem(k)); } catch (e) { /* ignore */ }
+  // rewrite when something changed (past reminders dropping off doesn't count), or daily so the weeks ahead stay filled
+  if (last && now - last.at < 20 * 3600e3 && JSON.stringify((last.ev || []).filter(e => e.when > now)) === js) return;
+  try {
+    await fs.collection('pushq').doc(me.uid).set({ next: ev.length ? ev[0].when : 9e15, events: ev, at: now });
+    localStorage.setItem(k, JSON.stringify({ at: now, ev }));
+  } catch (e) { console.warn('pushq', e); }
 }
 async function askNotif() {
   if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم الإشعارات'); return; }
   if (Notification.permission === 'denied') { toast('الإشعارات مقفولة. افتحها من القفل اللي جنب العنوان في المتصفح'); return; }
   const p = await Notification.requestPermission(); notifUi();
-  if (p === 'granted') toast('الإشعارات اشتغلت');
+  if (p === 'granted') { toast('الإشعارات اشتغلت'); pushSetup(); }
 }
 let askedSoft = false;
 function askNotifSoft() { if (!askedSoft && 'Notification' in window && Notification.permission === 'default') { askedSoft = true; toast('عايز التنبيهات توصلك على سطح المكتب؟', 'فعّلها', askNotif); } }
 $('#notifCard').addEventListener('click', askNotif);
 $('#askNotif').addEventListener('click', askNotif);
-$('#testNotif').addEventListener('click', () => notify('test:' + Date.now(), 'كده الإشعارات شغالة', 'هيوصلك تنبيه زي ده قبل كل ميعاد.', {}));
+$('#testNotif').addEventListener('click', async () => {
+  if (!pushOn || !window.FAKKARNI_RESET_API) { notify('test:' + Date.now(), 'كده الإشعارات شغالة', 'هيوصلك تنبيه زي ده قبل كل ميعاد.', {}); return; }
+  // from the server: proves reminders arrive with the app closed
+  try {
+    const r = await fetch(window.FAKKARNI_RESET_API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ action: 'test-push' }) });
+    if (!r.ok) throw new Error(r.status);
+    toast('اقفل البرنامج دلوقتي. هيوصلك إشعار تجريبي من السيرفر بعد ١٥ ثانية');
+  } catch (e) { notify('test:' + Date.now(), 'كده الإشعارات شغالة', 'هيوصلك تنبيه زي ده قبل كل ميعاد.', {}); }
+});
 $('#popFloat').addEventListener('click', popFloat);
 if (!('documentPictureInPicture' in window)) $('#popFloat').hidden = true;
 
@@ -1005,11 +1082,12 @@ async function onAuth(user) {
     db.items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
     synced = new Map(db.items.map(i => [i.id, JSON.stringify(clean(i))]));
     render();
-    if (!booted) { booted = true; tick(); if (qs.get('act')) { handleAction(qs.get('act'), qs.get('id')); history.replaceState(null, '', location.pathname + location.hash); } }
+    if (pushOn) pushQueue();
+    if (!booted) { booted = true; tick(); pushSetup(); if (qs.get('act')) { handleAction(qs.get('act'), qs.get('id')); history.replaceState(null, '', location.pathname + location.hash); } }
   }, e => { console.error(e); toast('مقدرناش نجيب بياناتك من السيرفر'); }));
   unsubs.push(userRef.onSnapshot(d => {
     if (!d.exists || d.data().disabled) { auth.signOut(); return; }
-    const st = d.data().settings; if (st && JSON.stringify(st) !== syncedSettings) { db.settings = { ...defaults(), ...st }; syncedSettings = JSON.stringify(db.settings); applyTheme(); render(); }
+    const st = d.data().settings; if (st && JSON.stringify(st) !== syncedSettings) { db.settings = { ...defaults(), ...st }; syncedSettings = JSON.stringify(db.settings); applyTheme(); render(); if (pushOn) pushQueue(); }
   }));
   supStart();
   if (me.role === 'superadmin') unsubs.push(fs.collection('resetRequests').onSnapshot(snap => { const n0 = resetReqs.length; resetReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderResetReqs(); if (resetReqs.length > n0 && booted) toast('فيه طلب «نسيت كلمة السر» جديد', 'شوفه', () => { location.hash = '#users'; }); }, () => {}));
@@ -1040,7 +1118,7 @@ $('#setupForm').addEventListener('submit', async e => {
   } catch (err) { msg.textContent = authErr(err); }
   b.disabled = false;
 });
-$$('[data-logout]').forEach(b => b.addEventListener('click', () => { if (pip) pip.close(); auth && auth.signOut(); }));
+$$('[data-logout]').forEach(b => b.addEventListener('click', () => { if (pip) pip.close(); pushForget().finally(() => { auth && auth.signOut(); }); }));
 $$('.pw-eye').forEach(b => b.addEventListener('click', () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.setAttribute('aria-pressed', i.type === 'text'); }));
 
 /* change own password */

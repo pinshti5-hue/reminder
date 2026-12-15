@@ -33,3 +33,11 @@
 - الـ Worker بيرفض أي طلب مش جاي من reminder.pinshti.com، أو مش من سوبر أدمن شغّال.
 - كلمة السر الجديدة بتتعمل عشوائي على السيرفر، والمستخدم لازم يغيّرها أول ما يدخل.
 - لو حسيت إن المفتاح اتسرّب: من نفس صفحة Service accounts في Firebase امسح المفتاح القديم واعمل واحد جديد وحطه في Cloudflare.
+
+## ٥. التنبيهات والبرنامج مقفول (Push)
+1. Firebase ← **Project settings** ← **Cloud Messaging** ← **Web Push certificates** ← **Generate key pair**. المفتاح العام بيتحط في `firebase-config.js` في السطر `FAKKARNI_VAPID` (عام ومش سري).
+2. حط كود `reset-worker.js` الجديد في الـ Worker (Edit code ← الصق ← Deploy).
+3. في الـ Worker: **Settings** ← **Trigger events** ← **Add** ← **Cron Triggers** ← `* * * * *` (كل دقيقة).
+4. انشر `firestore.rules` الجديدة.
+
+إزاي بيشتغل: البرنامج بيكتب مواعيد التنبيهات الجاية في `pushq/{uid}`، والـ Worker كل دقيقة بيقرا بس اللي ميعاده جه ويبعته لأجهزة المستخدم (`users/{uid}/devices`). على الآيفون لازم البرنامج يبقى متثبت على الشاشة الرئيسية.

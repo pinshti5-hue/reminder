@@ -49,6 +49,16 @@ service cloud.firestore {
       }
     }
 
+    // the coming weeks' reminders of one user, for the push server (Cloudflare Worker, reads with its own key)
+    match /pushq/{uid} {
+      allow read, delete: if isActive() && request.auth.uid == uid;
+      allow create, update: if isActive() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['next', 'events', 'at'])
+        && request.resource.data.next is number
+        && request.resource.data.events is list && request.resource.data.events.size() <= 400
+        && request.resource.data.at is int;
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isSuper());
       allow create: if isSuper()
@@ -64,9 +74,19 @@ service cloud.firestore {
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['mustChangePw']) || request.resource.data.mustChangePw == false));
       allow delete: if isSuper() && uid != request.auth.uid;
 
-      // each user's own reminders and document photos; nobody else (not even admins) can read them
+      // each user's own reminders and document photos; no other user (not even admins) can read them
       match /items/{id} {
         allow read, write: if isActive() && request.auth.uid == uid;
+      }
+      // this user's phones/computers that get reminders by push (read by the server with its own key)
+      match /devices/{id} {
+        allow read, delete: if isActive() && request.auth.uid == uid;
+        allow create, update: if isActive() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['token', 'tz', 'ua', 'at'])
+          && request.resource.data.token is string && request.resource.data.token.size() < 600
+          && request.resource.data.tz is string && request.resource.data.tz.size() < 60
+          && request.resource.data.ua is string && request.resource.data.ua.size() <= 200
+          && request.resource.data.at is int;
       }
       match /photos/{id} {
         allow read, delete: if isActive() && request.auth.uid == uid;
