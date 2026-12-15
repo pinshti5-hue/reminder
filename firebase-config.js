@@ -14,4 +14,4 @@ window.FAKKARNI_RESET_API = 'https://fakkarni-reset.pinshti5.workers.dev';
 
 // Web Push public key (Firebase → Project settings → Cloud Messaging → Web Push certificates). Public by design.
 // Empty = reminders arrive only while the app is open.
-window.FAKKARNI_VAPID = '';
+window.FAKKARNI_VAPID = 'BMLeadQwfsigNt-OMxIynszAYta7N1eYahOdGmBfT_x8TpCU1jg78Bc7oogQOasUuPZ2rGLbsJx-U6y5dKwU1bA';
