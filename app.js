@@ -41,15 +41,14 @@ const TYPES = {
 const ICO = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   sun: 'M12 3v2M12 19v2M5 5l1.4 1.4M17.6 17.6 19 19M3 12h2M19 12h2M5 19l1.4-1.4M17.6 6.4 19 5M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M17 13.5h.01',
   xls: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
   gear: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4',
   plus: 'M12 5v14M5 12h14',
   warn: 'M12 8v5M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'
 };
-const KC = { license: 'var(--c-license)', card: 'var(--c-card)', doc: 'var(--c-doc)', appt: 'var(--c-appt)' };
-const urgColor = d => d < 0 ? 'var(--red)' : d <= 7 ? 'var(--amber)' : d <= 30 ? 'var(--yellow)' : 'var(--green)';
+const KC = { license: 'var(--c-license)', card: 'var(--c-card)', doc: 'var(--c-doc)', appt: 'var(--c-appt)' };   // text colours; the card faces are the .k-* classes
 const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
-const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const colorOf = it => it.type === 'appt' ? 'var(--c-appt)' : (d => d <= 7 ? 'var(--red)' : d <= 30 ? 'var(--amber)' : 'var(--green)')(daysLeft(it.date));
 
 /* ---------- storage ----------
@@ -112,7 +111,7 @@ const mq = matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = () => {
   const t = db.settings.theme === 'auto' ? (mq.matches ? 'dark' : 'light') : db.settings.theme;
   document.documentElement.dataset.theme = t;
-  $('meta[name=theme-color]').content = t === 'dark' ? '#0E1117' : '#2F55E4';
+  $('meta[name=theme-color]').content = t === 'dark' ? '#0B1530' : '#EAF0FC';
   if (pip) pip.document.documentElement.dataset.theme = t;
 };
 mq.addEventListener('change', applyTheme);
@@ -148,15 +147,15 @@ const leftText = i => {
 };
 
 /* ---------- routing ---------- */
-let filter = 'all', query = '', when = '';
+let filter = 'all', query = '';
 const WHEN = { late: d => d < 0, week: d => d >= 0 && d <= 7, month: d => d > 7 && d <= 30, ok: d => d > 30 };
-const WHEN_L = { late: 'المتأخر', week: 'اللي هيخلص الأسبوع ده', month: 'اللي هيخلص الشهر ده', ok: 'اللي لسه بدري' };
 function route() {
   let h = location.hash.slice(1) || 'home';
   if (h === 'today') { openToday(); history.replaceState(null, '', '#home'); h = 'home'; }
-  if (h.startsWith('type-')) { filter = h.slice(5); h = 'home'; }
-  if (!['home', 'import', 'settings', 'users', 'support'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
-  $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + h; });
+  if (h.startsWith('type-')) { filter = h.slice(5); h = filter === 'appt' ? 'appts' : 'papers'; if (h === 'appts') filter = 'all'; }
+  if (!['home', 'papers', 'appts', 'import', 'settings', 'users', 'support'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
+  $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + (h === 'papers' || h === 'appts' ? 'list' : h); });
+  if (h !== current && query) { query = ''; $('#search').value = ''; }
   current = h;
   render();
   if (h === 'support') supMarkRead();
@@ -167,115 +166,223 @@ window.addEventListener('hashchange', route);
 
 /* ---------- render: nav ---------- */
 function renderNav() {
-  const counts = {}; active().forEach(i => { counts[i.type] = (counts[i.type] || 0) + 1; });
-  const links = [
-    ['#home', 'الرئيسية', ICO.home, '', current === 'home' && filter === 'all', '#4F7CFF'],
-    ['#today', 'النهارده', ICO.sun, todayTasks().filter(t => !t.done).length || '', false, '#F59E0B'],
-    ...['appt', 'doc', 'card', 'license'].map(k => ['#type-' + k, TYPES[k].plural, TYPES[k].d, counts[k] || '', current === 'home' && filter === k, KC[k]]),
-    ['#import', 'رفع إكسل', ICO.xls, '', current === 'import', '#10B981'],
-    ['#support', me && me.role === 'superadmin' ? 'صندوق الدعم' : 'الدعم الفني', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8.5 11h.01M12 11h.01M15.5 11h.01', supBadge() || '', current === 'support', '#E9B949'],
-    ['#settings', 'الإعدادات', ICO.gear, '', current === 'settings', '#64748B'],
-    ...(me && me.role === 'superadmin' ? [['#users', 'المستخدمين', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', allUsers.length || '', current === 'users', '#22C55E']] : [])
-  ];
-  $('#nav').innerHTML = links.map(l => '<a href="' + l[0] + '" class="' + (l[4] ? 'on' : '') + '" style="--c:' + l[5] + '"><span class="ic">' + svg(l[2]) + '</span><span>' + l[1] + '</span><small>' + (l[3] === '' ? '' : ar(l[3])) + '</small></a>').join('');
-  $('#tabbar').innerHTML = [
-    ['#home', 'الرئيسية', ICO.home, current === 'home'], ['#today', 'النهارده', ICO.sun, false]
-  ].map(l => '<a href="' + l[0] + '" class="' + (l[3] ? 'on' : '') + '">' + svg(l[2]) + l[1] + '</a>').join('') +
-    '<button type="button" class="plus" data-add aria-label="إضافة"><span>' + svg(ICO.plus) + '</span>إضافة</button>' +
-    [['#import', 'إكسل', ICO.xls, current === 'import'], ['#settings', 'الإعدادات', ICO.gear, current === 'settings']]
-      .map(l => '<a href="' + l[0] + '" class="' + (l[3] ? 'on' : '') + '">' + svg(l[2]) + l[1] + '</a>').join('');
+  const boss = me && me.role === 'superadmin', on = (...v) => v.includes(current);
+  const SUP = 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8.5 11h.01M12 11h.01M15.5 11h.01';
+  const link = (href, label, d, sel, n) => '<a href="' + href + '"' + (sel ? ' class="on" aria-current="page"' : '') + '><span class="ic">' + svg(d) + (n ? '<small>' + ar(n) + '</small>' : '') + '</span>' + label + '</a>';
+  $('#nav').innerHTML = link('#home', 'الرئيسية', ICO.home, on('home')) + link('#appts', 'المواعيد', TYPES.appt.d, on('appts')) + link('#papers', 'كل الورق', ICO.wallet, on('papers')) +
+    link('#import', 'رفع إكسل', ICO.xls, on('import')) + link('#support', 'الدعم', SUP, on('support'), supBadge()) +
+    (boss ? link('#users', 'المستخدمين', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', on('users'), resetReqs.length) : '') +
+    link('#settings', 'الإعدادات', ICO.gear, on('settings'));
+  $('#tabbar').innerHTML = link('#home', 'الرئيسية', ICO.home, on('home')) + link('#appts', 'المواعيد', TYPES.appt.d, on('appts')) +
+    '<button type="button" class="plus" data-add aria-label="إضافة">' + svg(ICO.plus) + '</button>' +
+    link('#papers', 'الورق', ICO.wallet, on('papers')) +
+    '<button type="button" data-bell aria-expanded="' + !$('#fabPanel').hidden + '"><span class="ic">' + svg('M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0') + (attention().length ? '<small>' + ar(attention().length) + '</small>' : '') + '</span>تنبيهات</button>';
 }
+
+/* ---------- render: papers (documents, cards, licences) as the cards they are ---------- */
+const isMobile = matchMedia('(max-width:760px)');
+isMobile.addEventListener('change', () => render());
+let top0 = '', lastHero = '';                    // the paper the person opened, and the one drawn last time (for the motion)
+const fem = n => /[ةه]$/.test(String(n || '').trim().split(/\s+/)[0]);   // "رخصة العربية" is feminine, "جواز السفر" is not
+const dayUnit = d => d < 0 ? unit(-d) + ' تأخير' : d === 0 ? 'آخر يوم' : unit(d);
+const dayNum = d => d === 0 ? 'النهارده' : ar(Math.abs(d));
+const doneLabel = i => i.type === 'appt' || !i.cycle ? 'خلصت' : fem(i.name) ? 'جدّدتها' : 'جدّدته';
+const LANES = [['late', 'متأخر'], ['week', 'الأسبوع ده'], ['month', 'الشهر ده'], ['ok', 'بعد كده']];
+const PEN = 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4';
+const CLOCK = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2';
+const papers = () => sorted(active().filter(i => i.type !== 'appt'));
+const comingAppts = () => sorted(active().filter(i => i.type === 'appt' && !isPastAppt(i)));
+
+function heroItem() {
+  const all = papers(), up = comingAppts(), open = all.concat(up).find(i => i.id === top0);
+  return open || all.find(i => !isSnoozed(i)) || up.find(i => !isSnoozed(i)) || all[0] || up[0] || null;
+}
+function heroCard(i) {
+  const d = daysLeft(i.date), appt = i.type === 'appt', ft = fmtTime(i.time);
+  const num = appt && d === 0 && ft.t ? ft.t : dayNum(d), un = appt && d === 0 ? ft.ap || 'موعد' : d === 0 ? dayUnit(0) : dayUnit(d);
+  const when = appt ? fmtDayMonth(i.date) + (i.time ? '، ' + timeStr(i.time) : '') : (d < 0 ? (fem(i.name) ? 'خلصت ' : 'خلص ') : 'لحد ') + fmtDate(i.date);
+  const fresh = lastHero !== i.id; lastHero = i.id;
+  return '<article class="hero k-' + TYPE_KEY(i.type) + (fresh ? ' in' : '') + '" data-id="' + esc(i.id) + '">' +
+    '<div class="hero-tx"><span>' + TYPES[TYPE_KEY(i.type)].label + (i.cycle && !appt ? ' كل ' + cycleLabel(i.cycle) : '') + (i.photo ? '، فيها صورة' : '') + '</span>' +
+    '<h2>' + esc(i.name) + '</h2><span>' + when + '</span>' + (i.notes ? '<span class="hero-note">' + esc(i.notes) + '</span>' : '') +
+    (isSnoozed(i) ? '<span>متأجلة لبكرة</span>' : '') + '</div>' +
+    '<div class="hero-n' + (d < 0 ? ' late' : '') + (num.length > 3 ? ' long' : '') + '"><b>' + esc(num) + '</b><span>' + esc(un) + '</span></div>' +
+    '<div class="hero-b"><button type="button" class="hb done" data-done>' + svg('M5 12l5 5 9-10') + doneLabel(i) + '</button>' +
+    '<button type="button" class="hb" data-snooze>فكّرني بكرة</button>' +
+    '<button type="button" class="hb pen" data-edit aria-label="تعديل ' + esc(i.name) + '" title="تعديل">' + svg(PEN) + '</button></div></article>';
+}
+const TYPE_KEY = t => TYPES[t] ? t : 'doc';
+/* one paper: a tap opens it (home) or edits it (lists) */
+function paperCard(i, act) {
+  const d = daysLeft(i.date), appt = i.type === 'appt', ft = fmtTime(i.time);
+  const num = appt && i.time ? ft.t : dayNum(d), un = appt && i.time ? ft.ap : dayUnit(d);
+  const on = act === 'top' && lastHero === i.id;
+  return '<div class="paper k-' + TYPE_KEY(i.type) + (on ? ' on' : '') + '" data-id="' + esc(i.id) + '"><button type="button" class="pp" ' + (act === 'top' ? 'data-top aria-pressed="' + on + '"' : 'data-edit') + '>' +
+    '<span class="pp-tx"><b>' + esc(i.name) + '</b><small>' + (appt ? fmtDayMonth(i.date) : fmtDate(i.date)) + (isSnoozed(i) ? '، متأجلة لبكرة' : '') + '</small></span>' +
+    '<span class="pp-n' + (num.length > 3 ? ' long' : '') + '"><b>' + esc(num) + '</b><small>' + esc(un) + '</small></span></button>' +
+    (act === 'edit' ? '<button type="button" class="pp-ok" data-done aria-label="' + doneLabel(i) + ': ' + esc(i.name) + '" title="' + doneLabel(i) + '">' + svg('M5 12l5 5 9-10') + '</button>' : '') + '</div>';
+}
+const emptyBox = (b, t, add) => '<div class="empty"><b>' + b + '</b>' + t + (add ? '<div class="actions"><button type="button" class="btn primary" data-add>' + svg(ICO.plus) + 'إضافة</button><a class="btn ghost" href="#import">' + svg(ICO.xls) + 'رفع إكسل</a></div>' : '') + '</div>';
+const laneHtml = (key, title, list, act, max) => '<section class="lane l-' + key + '"><h3>' + title + ' <b>' + ar(list.length) + '</b></h3>' +
+  (list.length ? list.slice(0, max || 1e9).map(i => paperCard(i, act)).join('') : '<p class="muted">مفيش حاجة هنا</p>') +
+  (max && list.length > max ? '<a class="more" href="#papers">كمان ' + ar(list.length - max) + '</a>' : '') + '</section>';
 
 /* ---------- render: home ---------- */
 function renderHome() {
-  const now = new Date();
-  $('#todayLabel').textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const hot = active().filter(i => i.type !== 'appt' && daysLeft(i.date) <= 7).length;
-  const greet = now.getHours() < 12 ? 'صباح الخير' : 'مساء الخير';
-  $('#headline').textContent = !db.items.length ? greet + '، يلا نضيف أول حاجة'
-    : hot === 0 ? greet + '، مفيش حاجة مستعجلة الأسبوع ده'
-    : greet + '، ' + (hot === 1 ? 'عندك حاجة واحدة لازم تتجدد' : hot === 2 ? 'عندك حاجتين لازم يتجددوا' : 'عندك ' + ar(hot) + (hot <= 10 ? ' حاجات' : ' حاجة') + ' لازم يتجددوا') + ' الأسبوع ده';
-  renderTimeline();
-  // plan ring (today's tasks)
-  const tt = todayTasks(), tDone = tt.filter(k => k.done).length, pct = tt.length ? Math.round(tDone / tt.length * 100) : 100;
-  $('#planArc').setAttribute('stroke-dasharray', (pct / 100 * 163.4).toFixed(1) + ' 164');
-  $('#planPct').textContent = ar(pct) + '٪';
-  $('#planTxt').textContent = tt.length ? 'خلصت ' + ar(tDone) + ' من ' + ar(tt.length) : 'النهارده فاضي';
-  // stats
-  const docs = active().filter(i => i.type !== 'appt');
-  const st = [
-    ['late', 'متأخر', docs.filter(i => daysLeft(i.date) < 0).length, 'linear-gradient(135deg,#EF4444,#F97316)', ICO.warn],
-    ['week', 'الأسبوع ده', docs.filter(i => daysLeft(i.date) >= 0 && daysLeft(i.date) <= 7).length, 'linear-gradient(135deg,#F97316,#F59E0B)', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'],
-    ['month', 'الشهر ده', docs.filter(i => daysLeft(i.date) > 7 && daysLeft(i.date) <= 30).length, 'linear-gradient(135deg,#EAB308,#84CC16)', TYPES.appt.d],
-    ['ok', 'كله تمام', docs.filter(i => daysLeft(i.date) > 30).length, 'linear-gradient(135deg,#10B981,#22D3EE)', 'M5 12l5 5 9-10']
-  ];
-  $('#stats').innerHTML = st.map(x => '<button type="button" class="stat' + (when === x[0] ? ' on' : '') + '" data-when="' + x[0] + '" aria-pressed="' + (when === x[0]) + '"><span class="si" style="background:' + x[3] + '">' + svg(x[4]) + '</span><span><b' + (x[2] ? '>' + ar(x[2]) : ' class="zero">مفيش') + '</b><small>' + x[1] + '</small></span></button>').join('');
-  // chips
-  const counts = { all: 0 }; active().filter(i => !isPastAppt(i)).forEach(i => { counts.all++; counts[i.type] = (counts[i.type] || 0) + 1; });
-  $('#chips').innerHTML = [['all', 'الكل'], ['license', 'التراخيص'], ['card', 'الكروت'], ['doc', 'المستندات'], ['appt', 'المواعيد']]
-    .map(([k, l]) => '<button type="button" class="chip ' + (filter === k ? 'on' : '') + '" data-filter="' + k + '" style="--c:' + (KC[k] || 'var(--accent)') + '">' + l + (counts[k] ? ' <em>' + ar(counts[k]) + '</em>' : '') + '</button>').join('');
-  // cards
-  const q = query.trim();
-  const list = sorted(active().filter(i => !isPastAppt(i) && (filter === 'all' || i.type === filter) && (!when || (i.type !== 'appt' && WHEN[when](daysLeft(i.date)))) &&
-    (!q || (i.name + ' ' + (i.notes || '')).includes(q))));
-  $('#whenBar').hidden = !when;
-  if (when) $('#whenBar').innerHTML = 'بتشوف ' + WHEN_L[when] + ' بس <b>' + ar(list.length) + '</b><button type="button" data-when="' + when + '">' + svg('M18 6 6 18M6 6l12 12') + 'شيل الفلتر</button>';
-  $('#cards').innerHTML = list.length ? list.map((i, n) => {
-    const d = daysLeft(i.date), appt = i.type === 'appt', c = appt ? KC.appt : urgColor(d);
-    const w = appt ? 100 : d < 0 ? 100 : Math.max(6, 100 - Math.min(d, 90) / 90 * 100);
-    let num, un, pill;
-    if (appt) { const ft = fmtTime(i.time); num = d === 0 ? (ft.t || 'النهارده') : d === 1 ? 'بكرة' : ar(d); un = d === 0 ? ft.ap : d === 1 ? (ft.t ? timeStr(i.time) : '') : unit(d); pill = d === 0 ? 'النهارده' : d === 1 ? 'بكرة' : 'موعد'; }
-    else { num = ar(Math.abs(d)); un = d < 0 ? (Math.abs(d) <= 10 ? 'أيام تأخير' : 'يوم تأخير') : d === 0 ? 'آخر يوم' : unit(d) + ' باقية'; pill = d < 0 ? 'متأخر' : d <= 7 ? 'عاجل' : d <= 30 ? 'قريب' : 'تمام'; if (d === 0) num = '٠'; }
-    const meta = appt ? fmtDayMonth(i.date) + (i.time ? ' · ' + timeStr(i.time) : '')
-      : (d < 0 ? 'خلص ' : 'ينتهي ') + fmtDate(i.date) + ' · ' + (i.cycle ? 'كل ' + cycleLabel(i.cycle) : 'مش بيتجدد');
-    return '<article class="card ' + (d <= 7 ? 'hot' : '') + '" style="--c:' + c + ';--k:' + KC[i.type] + ';animation-delay:' + Math.min(n, 10) * 40 + 'ms" data-id="' + esc(i.id) + '">' +
-      '<span class="cat">' + svg(TYPES[i.type].d) + '</span>' +
-      '<div class="rw-main"><button type="button" class="name" data-edit>' + esc(i.name) + '</button><div class="meta">' + TYPES[i.type].label + (i.photo ? ' · فيه صورة' : '') + ' · ' + meta + '</div><div class="bar"><i style="width:' + w.toFixed(0) + '%"></i></div></div>' +
-      '<div class="big-n"><b>' + esc(num) + '</b><small>' + esc(un) + '</small></div>' +
-      '<div class="btns"><button type="button" class="b1" data-done title="' + (appt || !i.cycle ? 'خلصت' : 'اتجددت') + '"><span class="tx">' + (appt || !i.cycle ? 'خلصت' : 'اتجددت') + ' </span>✓</button><button type="button" class="b2" data-snooze title="أجّل لبكرة" aria-label="أجّل لبكرة">' + svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2') + '</button></div></article>';
-  }).join('') : '<div class="empty">' + (db.items.length
-    ? '<b>مفيش حاجة هنا</b>جرّب قسم تاني أو امسح البحث'
-    : '<div class="art">' + svg('M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0') + '</div><b>لسه مفيش حاجة متسجلة</b>ضيف أول مستند أو موعد، أو ارفع ملف إكسل فيه كل حاجة مرة واحدة<div class="actions"><button type="button" class="btn primary" data-add>' + svg(ICO.plus) + 'إضافة</button><a class="btn ghost" href="#import">' + svg(ICO.xls) + 'رفع إكسل</a></div>') + '</div>';
-  // day column: today's plan as a colored timeline
-  const nowMs = Date.now();
-  const nextId = (tt.find(k => k.kind === 'appt' && !k.done && k.time && apptTime(db.items.find(i => i.id === k.id)) > nowMs) || {}).id;
-  const tm = addDays(todayIso(), 1);
-  const nextTm = sorted(active().filter(i => i.type === 'appt' && i.date === tm))[0];
-  $('#appts').innerHTML = (tt.length ? tt.map(k => {
-    const it = db.items.find(i => i.id === k.id) || {}, col = k.kind === 'late' ? 'var(--red)' : k.kind === 'due' ? 'var(--amber)' : KC[it.type] || 'var(--accent)';
-    const ic = k.kind === 'late' || k.kind === 'due' ? ICO.warn : (TYPES[it.type] || TYPES.appt).d;
-    const note = k.done ? 'اتعملت ✓' : k.id === nextId ? 'الجاي' + (k.note ? ' · ' + k.note : '') : k.note;
-    return '<div class="dl ' + (k.done ? 'done ' : '') + (k.id === nextId ? 'next' : '') + '" style="--k:' + col + '" data-id="' + esc(k.id) + '" data-edit role="button" tabindex="0"><span class="tm">' + esc(k.label) + '</span><span class="rail"><span class="dot">' + svg(k.done ? 'M5 12l5 5 9-10' : ic) + '</span><span class="ln"></span></span><span class="tx"><b>' + esc(k.title) + '</b><br><small>' + esc(note.slice(0, 60)) + '</small></span></div>';
-  }).join('') : '<p class="muted" style="margin:0">مفيش مواعيد ولا تجديدات النهارده. يوم هادي ☀️</p>') +
-    (nextTm ? '<p class="muted" style="margin:0;padding-top:10px;border-top:1px solid var(--line)">بكرة: ' + esc(nextTm.name) + (nextTm.time ? ' ' + timeStr(nextTm.time) : '') + '</p>' : '');
+  const now = new Date(), m = isMobile.matches, h = heroItem(), d = h ? daysLeft(h.date) : 0;
+  const first = papers().find(i => !isSnoozed(i)), fd = first ? daysLeft(first.date) : 0;
+  $('#headline').textContent = !db.items.length ? 'يلا نضيف أول ورقة'
+    : !first ? 'مفيش ورق مستعجل، يومك هادي'
+    : fd < 0 ? first.name + ' متأخر ' + (fem(first.name) ? 'تجديدها ' : 'تجديده ') + nWithUnit(-fd)
+    : fd === 0 ? 'النهارده آخر يوم في ' + first.name
+    : 'الجاي: ' + first.name + ' بعد ' + nWithUnit(fd);
+  const tt = todayTasks(), ap = tt.filter(k => k.kind === 'appt'), nowMs = Date.now();
+  const next = ap.find(k => !k.done && k.time && apptTime(db.items.find(i => i.id === k.id)) > nowMs);
+  $('#todayLabel').textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }) + (next ? '، وعندك موعد الساعة ' + timeStr(next.time) : '');
+  // the open paper, and on phones the rest of the wallet under it
+  const box = $('#wallet');
+  if (!h) { box.innerHTML = emptyBox('لسه مفيش حاجة متسجلة', 'اكتب أول مستند أو موعد، أو ارفع ملف إكسل فيه كل حاجة مرة واحدة', true); lastHero = ''; }
+  else if (!m) box.innerHTML = heroCard(h);
+  else {
+    const all = papers(), list = all.filter(i => !isSnoozed(i)).concat(all.filter(isSnoozed));
+    if (!list.some(i => i.id === h.id)) list.unshift(h);
+    let cut = list.slice(0, 8); if (!cut.includes(h)) cut = cut.slice(0, 7).concat(h);
+    box.innerHTML = cut.map(i => i.id === h.id ? heroCard(i) :
+      '<button type="button" class="strip k-' + TYPE_KEY(i.type) + '" data-top data-id="' + esc(i.id) + '"><b>' + esc(i.name) + '</b><span><b>' + esc(dayNum(daysLeft(i.date))) + '</b> ' + esc(isSnoozed(i) ? 'متأجلة' : dayUnit(daysLeft(i.date))) + '</span></button>').join('') +
+      (all.length > cut.length ? '<a class="more" href="#papers">كل الورق (' + ar(all.length) + ')</a>' : '');
+  }
+  // time board
+  $('#board').hidden = m || !papers().length;
+  if (!m) $('#lanes').innerHTML = LANES.map(([k, l]) => laneHtml(k, l, papers().filter(i => WHEN[k](daysLeft(i.date))), 'top', 4)).join('');
+  // the day
+  const doneN = tt.filter(k => k.done).length;
+  $('#planTxt').textContent = tt.length ? 'خطة النهارده ' + ar(doneN) + ' من ' + ar(tt.length) : 'خطة النهارده';
+  const nextTm = sorted(active().filter(i => i.type === 'appt' && i.date === addDays(todayIso(), 1)))[0];
+  $('#appts').innerHTML = (ap.length ? '<ol class="day">' + ap.map(k => '<li class="dl' + (k.done ? ' done' : '') + (next && k.id === next.id ? ' next' : '') + '"><span class="tm">' + esc(k.label) + '</span><i aria-hidden="true"></i><button type="button" data-id="' + esc(k.id) + '" data-edit><b>' + esc(k.title) + '</b><small>' + (k.done ? 'اتعملت' : next && k.id === next.id ? 'الجاي' + (k.note ? '، ' + esc(k.note.slice(0, 60)) : '') : esc(k.note.slice(0, 60))) + '</small></button></li>').join('') + '</ol>'
+    : '<p class="muted">مفيش مواعيد النهارده</p>') +
+    (nextTm ? '<p class="tomorrow">بكرة ' + (nextTm.time ? timeStr(nextTm.time) + ' ' : '') + esc(nextTm.name) + '</p>' : '');
 }
 const cycleLabel = m => ({ 1: 'شهر', 2: 'شهرين', 3: '٣ شهور', 6: '٦ شهور', 12: 'سنة', 24: 'سنتين' })[m] || (m % 12 === 0 ? ar(m / 12) + ' ' + (m / 12 <= 10 ? 'سنين' : 'سنة') : ar(m) + ' شهور');
 
-function renderTimeline() {
-  const el = $('#timeline'), W = el.clientWidth || 800;
-  const late = active().filter(i => i.type !== 'appt' && daysLeft(i.date) < 0);
-  $('#lateChip').innerHTML = late.length ? '<button type="button" class="late-chip" data-id="' + esc(late[0].id) + '" data-edit>' + svg(ICO.warn) +
-    (late.length === 1 ? 'متأخر: ' + esc(late[0].name) + ' خلص من ' + nWithUnit(-daysLeft(late[0].date)) : ar(late.length) + ' حاجات متأخرة، أقدمهم ' + esc(late[0].name)) + '</button>' : '';
-  const items = sorted(active().filter(i => i.type !== 'appt' && daysLeft(i.date) >= 0 && daysLeft(i.date) <= 90));
-  const rows = [[], []]; let html = '<div class="tl-track"><i></i><i></i><i></i></div>';
-  for (const i of items) {
-    const d = daysLeft(i.date), pos = d / 90 * 100, c = colorOf(i);
-    const label = i.name.slice(0, 22) + ' · ' + (d === 0 ? 'النهارده' : nWithUnit(d));
-    const w = label.length * 7.2 + 24, x = pos / 100 * W;
-    const fitsRight = x + w <= W;
-    const span = fitsRight ? [x, x + w] : [W - w, W];
-    const r = rows.findIndex(rr => rr.every(s => span[1] + 6 < s[0] || span[0] > s[1] + 6));
-    html += '<div class="tl-dot" style="right:calc(' + pos + '% - 7px);border-color:' + c + '"></div>';
-    if (r < 0) continue;
-    rows[r].push(span);
-    const top = r ? 34 : 0;
-    html += '<div class="tl-stem" style="right:calc(' + pos + '% - 1px);top:' + (top + 24) + 'px;height:' + (50 - top) + 'px;background:' + c + '"></div>' +
-      '<button type="button" class="tl-label" data-id="' + esc(i.id) + '" data-edit style="top:' + top + 'px;' + (fitsRight ? 'right:' + pos + '%' : 'left:0') + ';color:' + c + ';background:color-mix(in srgb,' + c + ' 14%,transparent)">' + esc(label) + '</button>';
+/* ---------- render: all papers / appointments ---------- */
+function renderList() {
+  const appts = current === 'appts', q = normName(query);
+  $('#listTitle').textContent = appts ? 'المواعيد' : 'كل الورق';
+  const all = papers(), counts = {}; all.forEach(i => { counts[i.type] = (counts[i.type] || 0) + 1; });
+  $('#chips').hidden = appts || !!q;
+  $('#chips').innerHTML = [['all', 'الكل'], ['license', 'التراخيص'], ['card', 'الكروت'], ['doc', 'المستندات']]
+    .map(([k, l]) => '<button type="button" class="chip' + (filter === k ? ' on' : '') + '" aria-pressed="' + (filter === k) + '" data-filter="' + k + '" style="--c:' + (KC[k] || 'var(--ink)') + '">' + l + ' <em>' + ar(k === 'all' ? all.length : counts[k] || 0) + '</em></button>').join('');
+  const box = $('#listBody');
+  if (q) {
+    const hit = all.concat(comingAppts()).filter(i => normName(i.name + ' ' + (i.notes || '')).includes(q));
+    box.className = 'found'; box.innerHTML = hit.length ? hit.map(i => paperCard(i, 'edit')).join('') : emptyBox('مفيش نتيجة', 'جرّب كلمة تانية من الاسم أو الملاحظات');
+    return;
   }
-  html += [[0, 'النهارده'], [7.8, 'أسبوع'], [33.3, 'شهر'], [66.6, 'شهرين']].map(([p, l]) => '<span class="tl-tick" style="right:' + p + '%">' + l + '</span>').join('') + '<span class="tl-tick" style="left:0">٣ شهور</span>';
-  el.innerHTML = html;
-  $('#timelinePanel').hidden = !active().some(i => i.type !== 'appt');
+  box.className = 'lanes';
+  if (appts) {
+    const up = comingAppts(), g = [['week', 'النهارده', d => d === 0], ['month', 'بكرة', d => d === 1], ['ok', 'خلال أسبوع', d => d > 1 && d <= 7], ['ok', 'بعد كده', d => d > 7]];
+    box.innerHTML = up.length ? g.map(([k, l, f]) => laneHtml(k, l, up.filter(i => f(daysLeft(i.date))), 'edit')).join('') : emptyBox('مفيش مواعيد جاية', 'اكتبها زي ما بتقولها: معاد الدكتور بكرة الساعة ٦', true);
+    return;
+  }
+  const list = all.filter(i => filter === 'all' || i.type === filter);
+  box.innerHTML = list.length ? LANES.map(([k, l]) => laneHtml(k, l, list.filter(i => WHEN[k](daysLeft(i.date))), 'edit')).join('') : emptyBox('مفيش حاجة هنا', 'ضيف أول واحدة', true);
 }
+$('#search').addEventListener('input', e => { query = e.target.value; renderList(); });
+
+/* ---------- quick add: read a sentence such as "رخصة المحل ٨ يناير كل سنة". Everything happens on this device. ---------- */
+const MON = [['يناير'], ['فبراير'], ['مارس'], ['ابريل'], ['مايو'], ['يونيو', 'يونيه'], ['يوليو', 'يوليه'], ['اغسطس'], ['سبتمبر'], ['اكتوبر'], ['نوفمبر'], ['ديسمبر']];
+const WDAY = [['الاحد', 'الحد'], ['الاتنين', 'الاثنين'], ['التلات', 'الثلاثاء', 'التلاتاء'], ['الاربع', 'الاربعاء'], ['الخميس'], ['الجمعه'], ['السبت']];
+function parseQuick(text) {
+  // words are matched on a normalised copy; the name keeps the person's own spelling
+  const words = latin(String(text || '').slice(0, 200)).replace(/[،,]/g, ' ').trim().split(/\s+/).filter(Boolean), n = words.map(normName);
+  const used = new Array(words.length).fill(false), r = { name: '', type: '', date: '', time: '', cycle: 0 };
+  const use = (a, k) => { for (let j = a; j < a + k; j++) used[j] = true; };
+  const t0 = todayIso(), num = w => /^\d{1,4}$/.test(w || '') ? +w : NaN;
+  const U = { يوم: 'd', ايام: 'd', اسبوع: 'w', اسابيع: 'w', شهر: 'm', شهور: 'm', اشهر: 'm', سنه: 'y', سنين: 'y', سنوات: 'y' }, TWO = { يومين: [2, 'd'], اسبوعين: [2, 'w'], شهرين: [2, 'm'], سنتين: [2, 'y'] };
+  const span = k => TWO[n[k]] ? [...TWO[n[k]], 1] : U[n[k]] ? [1, U[n[k]], 1] : num(n[k]) > 0 && num(n[k]) <= 999 && U[n[k + 1]] ? [num(n[k]), U[n[k + 1]], 2] : null;
+  for (let k = 0; k < n.length; k++) {
+    if (used[k]) continue;
+    const w = n[k];
+    if (w === 'كل' && !r.cycle) { const s = span(k + 1); if (s && (s[1] === 'm' || s[1] === 'y')) { r.cycle = Math.min(s[1] === 'y' ? s[0] * 12 : s[0], 600); use(k, s[2] + 1); continue; } }
+    if (w === 'سنوي' || w === 'سنويا') { r.cycle = 12; use(k, 1); continue; }
+    if (w === 'الساعه' && !r.time) {
+      const m = (n[k + 1] || '').match(/^(\d{1,2})(?::(\d{2}))?(ص|م)?$/);
+      if (m && +m[1] < 24 && +(m[2] || 0) < 60) {
+        let h = +m[1], mi = +(m[2] || 0), len = 2;
+        const half = { ونص: 30, وربع: 15, وتلت: 20 }[n[k + len]]; if (half && !mi) { mi = half; len++; }
+        let ap = m[3] || ''; const nx = n[k + len];
+        if (!ap && /^(ص|صباحا|الصبح)$/.test(nx || '')) { ap = 'ص'; len++; } else if (!ap && /^(م|مساء|بالليل|العصر|الضهر|المغرب)$/.test(nx || '')) { ap = 'م'; len++; }
+        if (!ap && h >= 1 && h <= 7) ap = 'م';      // "الساعة ٦" is almost always the evening; the preview shows it
+        if (ap === 'م' && h < 12) h += 12; if (ap === 'ص' && h === 12) h = 0;
+        r.time = pad(h) + ':' + pad(mi); use(k, len); continue;
+      }
+    }
+    if (r.date) continue;
+    const back = () => { if (k && /^(يوم|لحد|بتخلص|بتنتهي|هتخلص|بيخلص|ينتهي|تاريخ|في)$/.test(n[k - 1])) used[k - 1] = true; };
+    const mo = MON.findIndex(a => a.includes(n[k + 1]));
+    if (num(w) >= 1 && num(w) <= 31 && mo >= 0) {
+      const y = /^\d{4}$/.test(n[k + 2] || '') ? +n[k + 2] : 0, ny = +t0.slice(0, 4);
+      let v = validYmd(y || ny, mo + 1, num(w)); if (!y && (!v || v < t0)) v = validYmd(ny + 1, mo + 1, num(w)) || v;
+      if (v) { r.date = v; back(); use(k, y ? 3 : 2); continue; }
+    }
+    if (/^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/.test(w)) { const p = parseDateCell(w); if (p.v) { r.date = p.v; back(); use(k, 1); continue; } }
+    if (w === 'بعد' && n[k + 1] === 'بكره') { r.date = addDays(t0, 2); use(k, 2); continue; }
+    if (w === 'بعد' || w === 'كمان') { const s = span(k + 1); if (s) { r.date = s[1] === 'd' ? addDays(t0, s[0]) : s[1] === 'w' ? addDays(t0, s[0] * 7) : addMonths(t0, s[1] === 'y' ? s[0] * 12 : s[0]); use(k, s[2] + 1); continue; } }
+    if (w === 'بكره') { r.date = addDays(t0, 1); use(k, 1); continue; }
+    if (w === 'النهارده' || w === 'انهارده') { r.date = t0; use(k, 1); continue; }
+    const wd = WDAY.findIndex(a => a.includes(w));
+    if (wd >= 0) { r.date = addDays(t0, ((wd - parse(t0).getDay() + 7) % 7) || 7); back(); use(k, n[k + 1] === 'الجاي' ? 2 : 1); continue; }
+  }
+  r.name = words.filter((_, k) => !used[k]).join(' ').slice(0, 120);
+  const nm = normName(r.name);
+  r.type = r.time ? 'appt' : /جواز|باسبور/.test(nm) ? 'card' : /تامين|ضريب|اشتراك|فاتور|ضمان|بطاقه ضريبيه/.test(nm) ? 'doc' : /معاد|كشف|مكالم/.test(nm) ? 'appt' : parseType(r.name, r.cycle ? 'doc' : 'appt');
+  if (r.type === 'appt' && !r.time && r.cycle) r.type = 'doc';
+  if (r.type === 'appt') r.cycle = 0;
+  if (r.time && !r.date) r.date = t0;
+  return r;
+}
+let qkOffs = null;
+const quickOffs = r => r.type === 'appt' ? [1] : qkOffs || [...db.settings.offs];
+function quickSave(r) {     // returns false when something is missing or the name exists: the full form takes over
+  if (!r.name || !r.date) return false;
+  if (findSame(r.name)) { openEditor(null, r.type, r); $('#itemForm').requestSubmit(); return true; }
+  snapshot();
+  const it = { id: uid(), type: r.type, name: r.name, date: r.date, time: r.time, cycle: r.cycle, offs: quickOffs(r), notes: '' };
+  db.items.push(it); top0 = it.type === 'appt' ? top0 : it.id; save(); render();
+  toast('اتضاف «' + it.name + '» ' + (it.type === 'appt' ? fmtDayMonth(it.date) + (it.time ? ' ' + timeStr(it.time) : '') : 'لحد ' + fmtDate(it.date)), 'تراجع', undo);
+  askNotifSoft(); return true;
+}
+const quickDlg = $('#quickDlg');
+function openQuick(text) {
+  qkOffs = null; $('#qkText').value = text || ''; renderQuick();
+  $('#fabPanel').hidden = true; $('#fab').setAttribute('aria-expanded', 'false');
+  if (!quickDlg.open) quickDlg.showModal(); setTimeout(() => $('#qkText').focus(), 50);
+}
+function renderQuick() {
+  const r = parseQuick($('#qkText').value), appt = r.type === 'appt', d = r.date ? daysLeft(r.date) : 0;
+  $('#qkCard').className = 'qk-card k-' + r.type;
+  $('#qkCard').innerHTML = '<div class="qk-top"><div><span>' + TYPES[r.type].label + '</span><h3>' + (esc(r.name) || 'الاسم') + '</h3></div><div class="hero-n' + (r.date && d === 0 ? ' long' : '') + '"><b>' + (r.date ? dayNum(d) : '؟') + '</b><span>' + (r.date ? dayUnit(d) : 'ناقص التاريخ') + '</span></div></div>' +
+    '<dl><div><dt>' + (appt ? 'الموعد' : 'بتخلص') + '</dt><dd>' + (r.date ? fmtDate(r.date) : 'زوّد يوم وشهر') + '</dd></div><div><dt>' + (appt ? 'الساعة' : 'بتتجدد') + '</dt><dd>' + (appt ? (r.time ? timeStr(r.time) : 'طول اليوم') : r.cycle ? 'كل ' + cycleLabel(r.cycle) : 'مرة واحدة') + '</dd></div></dl>';
+  const on = quickOffs(r);
+  $('#qkOffsWrap').hidden = appt;
+  $('#qkOffs').innerHTML = [[30, 'شهر'], [14, 'أسبوعين'], [7, 'أسبوع'], [1, 'يوم']].map(([o, l]) => '<button type="button" class="off' + (on.includes(o) ? ' on' : '') + '" aria-pressed="' + on.includes(o) + '" data-qoff="' + o + '">' + l + '</button>').join('');
+}
+$('#qkText').addEventListener('input', renderQuick);
+$('#qkOffs').addEventListener('click', e => { const b = e.target.closest('[data-qoff]'); if (!b) return; const o = +b.dataset.qoff, on = quickOffs(parseQuick($('#qkText').value)); qkOffs = on.includes(o) ? on.filter(x => x !== o) : [...on, o].sort((a, c) => c - a); renderQuick(); });
+$('#quickForm').addEventListener('click', e => { const b = e.target.closest('[data-try]'); if (b) { $('#qkText').value = b.textContent; renderQuick(); } });
+$('#quickForm').addEventListener('submit', e => {
+  e.preventDefault(); const r = parseQuick($('#qkText').value);
+  if (!r.name || !r.date) { toast(!r.name ? 'اكتب الاسم' : 'اكتب التاريخ، مثلاً ٨ يناير'); $('#qkText').focus(); return; }
+  quickDlg.close(); quickSave(r);
+});
+const quickFull = photo => { const r = parseQuick($('#qkText').value), off = quickOffs(r); quickDlg.close(); openEditor(null, r.type, { ...r, offs: off }); if (photo) $('#fPhoto').click(); };
+$('#qkFull').addEventListener('click', () => quickFull(false));
+$('#qkPhoto').addEventListener('click', () => quickFull(true));
+/* the same thing from the bar on the home screen */
+const barHint = () => { const v = $('#barText').value, r = parseQuick(v), el = $('#barHint'); el.hidden = !v.trim(); if (el.hidden) return;
+  el.textContent = TYPES[r.type].label + ': ' + (r.name || 'اكتب الاسم') + '، ' + (r.date ? fmtDate(r.date) : 'ناقص التاريخ') + (r.time ? '، ' + timeStr(r.time) : '') + (r.type === 'appt' ? '' : r.cycle ? '، بتتجدد كل ' + cycleLabel(r.cycle) : '، مرة واحدة'); };
+$('#barText').addEventListener('input', barHint);
+$('#barForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#barText').value; qkOffs = null; if (!quickSave(parseQuick(v))) openQuick(v); $('#barText').value = ''; barHint(); });
 
 /* ---------- FAB + attention ---------- */
 function renderFab() {
@@ -288,9 +395,8 @@ function renderFab() {
   renderPip();
 }
 const attRow = i => '<button type="button" class="att" style="--c:' + colorOf(i) + '" data-id="' + esc(i.id) + '" data-edit><span class="dot"></span><span class="tx"><b>' + esc(i.name) + '</b><small>' + (i.type === 'appt' ? fmtDayMonth(i.date) : fmtDayMonth(i.date)) + '</small></span><span class="lf">' + esc(leftText(i)) + '</span></button>';
-$('#fab').addEventListener('click', () => {
-  const p = $('#fabPanel'), open = p.hidden; p.hidden = !open; $('#fab').setAttribute('aria-expanded', open);
-});
+const toggleFab = open => { $('#fabPanel').hidden = !open; $('#fab').setAttribute('aria-expanded', open); const b = $('[data-bell]'); if (b) b.setAttribute('aria-expanded', open); };
+$('#fab').addEventListener('click', () => toggleFab($('#fabPanel').hidden));
 
 /* Floating window above all apps (Document Picture-in-Picture, Chrome/Edge desktop) */
 let pip = null;
@@ -321,12 +427,15 @@ function renderPip() {
 /* ---------- editor ---------- */
 const ed = $('#editor');
 let edItem = null, edPhoto = undefined;
-function openEditor(id, preset) {
+function openEditor(id, preset, pre) {
   const it = id ? db.items.find(i => i.id === id) : null;
   edItem = it ? { ...it, offs: [...(it.offs || [])] } : { id: uid(), type: preset || 'license', name: '', date: '', time: '', cycle: 12, offs: [...db.settings.offs], notes: '' };
+  if (!it && pre) Object.assign(edItem, { name: pre.name, date: pre.date, time: pre.time, cycle: pre.cycle, offs: pre.offs || (pre.type === 'appt' ? [1] : edItem.offs) });
   edPhoto = undefined;
   $('#editorTitle').textContent = it ? 'تعديل' : 'إضافة جديدة';
   $('#fName').value = edItem.name; $('#fDate').value = edItem.date; $('#fTime').value = edItem.time || '';
+  $$('#fCycle [data-extra]').forEach(o => o.remove());
+  if (edItem.cycle && !$('#fCycle option[value="' + (+edItem.cycle) + '"]')) { const o = new Option(cycleLabel(+edItem.cycle), String(+edItem.cycle)); o.dataset.extra = '1'; $('#fCycle').add(o); }
   $('#fCycle').value = String(edItem.cycle || 0); $('#fNotes').value = edItem.notes || '';
   $('#fDelete').hidden = !it; $('#fDup').hidden = true; edDupOk = false;
   $('#fPhotoPrev').hidden = true; $('#fPhotoDel').hidden = true; $('#fPhotoTxt').textContent = 'صوّر أو ارفع صورة';
@@ -462,6 +571,7 @@ $('#renewForm').addEventListener('submit', e => {
   const v = $('#rnDate').value, it = rnItem;
   if (!it || !isYmd(v) || daysLeft(v) <= 0) { rnLeft(); return; }
   snapshot();
+  top0 = '';
   (it.history ||= []).push({ renewed: todayIso(), from: it.date });
   it.date = v; delete it.snooze;
   if ($('#rnCycle').checked && !$('#rnCycle').closest('label').hidden) it.cycle = +$('#rnCycle').dataset.m;
@@ -474,24 +584,23 @@ $('#rnStop').addEventListener('click', () => {
 });
 function snooze(id) {
   const it = db.items.find(i => i.id === id); if (!it) return;
-  snapshot(); it.snooze = addDays(todayIso(), 1); save(); render(); toast('هفكّرك بيها بكرة', 'تراجع', undo);
+  top0 = ''; snapshot(); it.snooze = addDays(todayIso(), 1); save(); render(); toast('هفكّرك بيها بكرة', 'تراجع', undo);
 }
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.closest('[data-add]')) { openEditor(null, filter !== 'all' ? filter : undefined); return; }
+  if (t.closest('[data-add]')) { openQuick(''); return; }
+  if (t.closest('[data-bell]')) { toggleFab($('#fabPanel').hidden); return; }
+  if (!t.closest('.fab-wrap') && !$('#fabPanel').hidden) toggleFab(false);
   if (t.closest('[data-close]')) { t.closest('dialog').close(); return; }
-  const wb = t.closest('[data-when]'); if (wb) { when = when === wb.dataset.when ? '' : wb.dataset.when; if (current !== 'home') location.hash = '#home'; render(); if (when) $('.sec-head').scrollIntoView?.({ behavior: 'smooth', block: 'start' }); return; }
-  const f = t.closest('[data-filter]'); if (f) { filter = f.dataset.filter; history.replaceState(null, '', '#home'); render(); return; }
+  const f = t.closest('[data-filter]'); if (f) { filter = f.dataset.filter; render(); const b = $('#chips .on'); if (b) b.focus(); return; }
   const host = t.closest('[data-id]'); if (!host) return;
   if (t.closest('[data-done]')) markDone(host.dataset.id);
   else if (t.closest('[data-snooze]')) snooze(host.dataset.id);
+  else if (t.closest('[data-top]')) { top0 = host.dataset.id; renderHome(); const n = $('.hero .done'); if (n) { n.focus({ preventScroll: true }); $('.hero').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); } }
   else if (t.closest('[data-edit]')) openEditor(host.dataset.id);
 });
-document.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.dl[data-edit]')) { e.preventDefault(); openEditor(e.target.dataset.id); }
-});
 $('#planBtn').addEventListener('click', openToday);
-$('#search').addEventListener('input', e => { query = e.target.value; renderHome(); });
+$('#findBtn').addEventListener('click', () => { location.hash = '#papers'; setTimeout(() => $('#search').focus(), 60); });
 
 /* ---------- today / morning screen ---------- */
 function todayTasks() {
@@ -612,6 +721,7 @@ function tick() {
 }
 function notifUi() {
   const ok = 'Notification' in window && Notification.permission === 'granted';
+  $('#notifCard').hidden = ok;      // on the home screen only until reminders are switched on
   $('#notifSwitch').classList.toggle('on', ok);
   $('#notifState').textContent = !('Notification' in window) ? (isIOS && !standalone() ? 'على الآيفون: ثبّت البرنامج على الشاشة الرئيسية الأول' : 'المتصفح ده مش بيدعمها')
     : ok ? (pushOn ? 'شغّالة حتى والبرنامج مقفول · ملخص الصبح ' : isIOS && !standalone() && window.FAKKARNI_VAPID ? 'شغّالة والبرنامج مفتوح بس. ثبّته على الشاشة الرئيسية علشان توصلك وهو مقفول · ' : 'شغّالة · ملخص الصبح ') + timeStr(db.settings.morning)
@@ -966,6 +1076,7 @@ function render() {
   if (!me) return;
   renderNav();
   if (current === 'home') renderHome();
+  if (current === 'papers' || current === 'appts') renderList();
   if (current === 'import') renderImport();
   if (current === 'settings') renderSettings();
   if (current === 'users') renderUsers();
@@ -973,7 +1084,6 @@ function render() {
   if ($('#todayDlg').open) renderToday();
   renderFab(); notifUi();
 }
-let rT; new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { if (current === 'home') renderTimeline(); }, 120); }).observe($('#main'));
 
 /* ---------- service worker & actions from notifications ---------- */
 function handleAction(act, id) {
@@ -1090,7 +1200,7 @@ async function onAuth(user) {
     const st = d.data().settings; if (st && JSON.stringify(st) !== syncedSettings) { db.settings = { ...defaults(), ...st }; syncedSettings = JSON.stringify(db.settings); applyTheme(); render(); if (pushOn) pushQueue(); }
   }));
   supStart();
-  if (me.role === 'superadmin') unsubs.push(fs.collection('resetRequests').onSnapshot(snap => { const n0 = resetReqs.length; resetReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderResetReqs(); if (resetReqs.length > n0 && booted) toast('فيه طلب «نسيت كلمة السر» جديد', 'شوفه', () => { location.hash = '#users'; }); }, () => {}));
+  if (me.role === 'superadmin') unsubs.push(fs.collection('resetRequests').onSnapshot(snap => { const n0 = resetReqs.length; resetReqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderResetReqs(); renderNav(); if (resetReqs.length > n0 && booted) toast('فيه طلب «نسيت كلمة السر» جديد', 'شوفه', () => { location.hash = '#users'; }); }, () => {}));
   if (me.role === 'superadmin') unsubs.push(fs.collection('users').onSnapshot(snap => { allUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() })); if (current === 'users') renderUsers(); }));
 }
 let booted = false, allUsers = [];
