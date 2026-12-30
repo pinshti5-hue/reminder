@@ -5,77 +5,64 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>فكّرني</title>
 <meta name="description" content="فكّرني: تذكير بالمواعيد وتجديد المستندات والكروت والتراخيص">
-<meta name="theme-color" content="#4F6BFF">
+<meta name="theme-color" content="#0B1530">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="app">
   <aside class="side" aria-label="القائمة">
-    <a class="brand" href="#home">
-      <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
-      فكّرني
-    </a>
+    <a class="logo" href="#home" aria-label="فكّرني"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></a>
     <nav class="nav" id="nav"></nav>
-    <div class="side-foot">
-      <div class="co "><img src="icons/pinshti.png" alt="شعار بي نشتي" width="52" height="52"><div class="co-tx"><b>بي نشتي</b><small>Pinshti Solutions &amp; Software</small><span class="co-tel"><a href="tel:01206020017" dir="ltr">0120 602 0017</a><a href="tel:01507261628" dir="ltr">0150 726 1628</a></span></div></div>
-      <div class="me-box"><span class="avatar" id="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg></span><span class="me-tx"><b id="meName"></b><small id="meRole"></small></span><button type="button" class="icon-btn" data-logout aria-label="خروج" title="خروج"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h12"/></svg></button></div>
-      <button class="notif-card" id="notifCard" type="button">
-        <span><b>إشعارات سطح المكتب</b><small id="notifState">…</small></span>
-        <span class="switch" id="notifSwitch" aria-hidden="true"></span>
-      </button>
-    </div>
   </aside>
 
   <main class="main" id="main">
     <!-- HOME -->
     <section class="view" id="view-home">
       <div class="topbar">
-        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input id="search" type="search" placeholder="دوّر على أي حاجة…" autocomplete="off"></label>
-        <div class="actions">
-          <a class="btn ghost xbtn hide-sm" href="#import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>رفع إكسل</a>
-          <button class="btn primary hide-sm" type="button" data-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>إضافة</button>
-        </div>
+        <a class="brand" href="#home"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>فكّرني</a>
+        <form class="bar-add" id="barForm" autocomplete="off">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <input id="barText" maxlength="200" aria-label="إضافة سريعة" aria-describedby="barHint" placeholder="اكتب وضيف: جواز السفر ٤ أبريل كل ٧ سنين">
+          <button type="submit" class="btn primary">ضيف</button>
+          <p id="barHint" aria-live="polite" hidden></p>
+        </form>
+        <button type="button" class="sq" id="findBtn" aria-label="دوّر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg></button>
+        <a class="sq me" href="#settings" aria-label="حسابي والإعدادات"><span id="avatar" aria-hidden="true"></span></a>
       </div>
 
-      <section class="hero" aria-labelledby="headline">
-        <div class="hero-top">
-          <div>
-            <div class="date" id="todayLabel"></div>
-            <h1 id="headline">صباح الخير</h1>
-          </div>
-          <button type="button" class="plan" id="planBtn" aria-label="افتح شاشة النهارده">
-            <span class="pr"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle id="planArc" cx="32" cy="32" r="26" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 164" transform="rotate(-90 32 32)"/></svg><b id="planPct">٠٪</b></span>
-            <span><b>خطة النهارده</b><br><small id="planTxt"></small></span>
-          </button>
-        </div>
-        <div class="stats" id="stats"></div>
-      </section>
-
       <div class="split">
-        <section class="grow">
-          <div class="sec-head"><h2>محتاجين انتباهك</h2><div class="chips" id="chips"></div></div>
-          <div class="when-bar" id="whenBar" hidden></div>
-          <div class="cards" id="cards"></div>
-          <section class="panel timeline-panel" id="timelinePanel">
-            <div class="row-between">
-              <h2>الـ ٩٠ يوم الجايين</h2>
-              <div id="lateChip"></div>
-            </div>
-            <div class="timeline" id="timeline"></div>
-          </section>
+        <section class="grow" aria-labelledby="headline">
+          <div class="head"><h1 id="headline"></h1><p id="todayLabel"></p></div>
+          <div class="wallet" id="wallet"></div>
         </section>
-        <section class="panel soft appts">
-          <h2>يومك</h2>
+        <section class="panel appts">
+          <div class="row-between"><h2>يومك</h2><button type="button" class="linkbtn" id="planBtn"><span id="planTxt"></span></button></div>
           <div id="appts"></div>
         </section>
       </div>
+      <section class="board" id="board"><h2>ورقك على خط الوقت</h2><div class="lanes" id="lanes"></div></section>
+      <button class="notif-card" id="notifCard" type="button">
+        <span><b>فعّل التنبيهات</b><small id="notifState"></small></span>
+        <span class="switch" id="notifSwitch" aria-hidden="true"></span>
+      </button>
       <div class="co co-foot"><img src="icons/pinshti.png" alt="شعار بي نشتي" width="52" height="52"><div class="co-tx"><b>بي نشتي</b><small>Pinshti Solutions &amp; Software</small><span class="co-tel"><a href="tel:01206020017" dir="ltr">0120 602 0017</a><a href="tel:01507261628" dir="ltr">0150 726 1628</a></span></div></div>
+    </section>
+
+    <!-- ALL PAPERS / APPOINTMENTS -->
+    <section class="view" id="view-list" hidden>
+      <div class="list-head">
+        <h1 id="listTitle"></h1>
+        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg><input id="search" type="search" aria-label="دوّر في الورق والمواعيد" placeholder="دوّر على أي حاجة" autocomplete="off"></label>
+        <button class="btn primary hide-sm" type="button" data-add>إضافة</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="lanes" id="listBody"></div>
     </section>
 
     <!-- IMPORT -->
@@ -158,13 +145,14 @@
         </fieldset>
         <fieldset class="panel">
           <legend>حسابي</legend>
-          <p class="hint" id="accName"></p>
+          <p class="hint"><span id="accName"></span> <span id="meRole"></span><span id="meName" hidden></span></p>
           <div class="two">
             <label class="field"><span>كلمة السر الحالية</span><input id="pwOld" type="password" autocomplete="current-password" form="pwForm"></label>
             <label class="field"><span>كلمة السر الجديدة</span><input id="pwNew" type="password" minlength="8" autocomplete="new-password" form="pwForm"></label>
           </div>
           <button type="submit" class="btn ghost" form="pwForm">غيّر كلمة السر</button>
           <div class="bio-set" id="bioSet" hidden><span class="bio-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a8 8 0 0 1-1.2 4.2M8.5 8.5A5 5 0 0 1 17 12v1.5M7 12a5 5 0 0 1 .4-2M16.6 17a11 11 0 0 0 .4-2M4.5 9A8 8 0 0 1 19.6 8M3.5 14.5A11 11 0 0 0 4 12M9 21c.8-1.2 1.4-2.5 1.7-4"/></svg></span><div><b>الدخول بالبصمة أو الوش</b><small id="bioTxt">افتح البرنامج على الجهاز ده بـ Face ID أو البصمة بدل كلمة السر</small></div><button type="button" class="btn ghost sm" id="bioBtn">فعّل</button></div>
+          <a class="btn ghost" href="#import">رفع إكسل</a>
           <a class="btn ghost" href="#support">الدعم الفني</a>
           <a class="btn ghost" href="#users" id="usersLink" hidden>إدارة المستخدمين</a>
           <button type="button" class="btn danger" data-logout>خروج</button>
@@ -199,6 +187,23 @@
     <span class="badge" id="fabBadge" hidden></span>
   </button>
 </div>
+
+<!-- Quick add -->
+<dialog class="sheet" id="quickDlg" aria-labelledby="qkTitle">
+  <form method="dialog" id="quickForm" class="form" autocomplete="off">
+    <div class="row-between">
+      <h2 id="qkTitle">إضافة سريعة</h2>
+      <button class="icon-btn" type="button" data-close aria-label="قفل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <label class="field"><span>اكتبها زي ما بتقولها</span><input id="qkText" class="qk-in" maxlength="200" enterkeyhint="done" placeholder="رخصة المحل ٨ يناير كل سنة"></label>
+    <div class="tries"><button type="button" data-try>جواز السفر ٤ أبريل كل ٧ سنين</button><button type="button" data-try>معاد الدكتور بكرة الساعة ٦</button></div>
+    <section id="qkCard" aria-live="polite" aria-label="اللي فهمناه"></section>
+    <div class="field" id="qkOffsWrap"><span>هنفكّرك قبلها بـ</span><div class="offs even" id="qkOffs"></div></div>
+    <button type="button" class="btn dashed" id="qkPhoto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>ضيف صورة الورقة</button>
+    <button type="submit" class="btn primary big">احفظ</button>
+    <button type="button" class="linkbtn" id="qkFull">أكتب التفاصيل بنفسي</button>
+  </form>
+</dialog>
 
 <!-- Item editor -->
 <dialog class="sheet" id="editor">
@@ -284,7 +289,7 @@
 <dialog class="today" id="todayDlg">
   <div class="today-win">
     <div class="today-bar">
-      <span class="mini-brand"><span class="logo sm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg></span>فكّرني · ملخص الصبح</span>
+      <span class="mini-brand"><span class="logo sm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg></span>ملخص الصبح</span>
       <button class="icon-btn" type="button" data-close aria-label="قفل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="today-body">
@@ -317,7 +322,7 @@
 <!-- Login / first-run setup -->
 <div class="auth" id="auth">
   <div class="auth-card">
-    <div class="auth-by"><img src="icons/pinshti.png" alt="شعار بي نشتي" width="112" height="112"><small>تصميم وتطوير</small><b>بي نشتي · Pinshti</b></div>
+    <div class="auth-by"><img src="icons/pinshti.png" alt="شعار بي نشتي" width="112" height="112"><small>تصميم وتطوير</small><b>بي نشتي</b></div>
     <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>فكّرني</div>
     <div class="co co-auth"><img src="icons/pinshti.png" alt="شعار بي نشتي" width="52" height="52"><div class="co-tx"><b>بي نشتي</b><small>Pinshti Solutions &amp; Software</small><span class="co-tel"><a href="tel:01206020017" dir="ltr">0120 602 0017</a><a href="tel:01507261628" dir="ltr">0150 726 1628</a></span></div></div>
 
