@@ -1383,7 +1383,7 @@ function supBadge() {
 }
 function supNotify(text) {
   toast(text, 'افتح', () => { location.hash = '#support'; });
-  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('فكّرني · الدعم الفني', { body: text, icon: 'icons/pinshti.png' }); } catch (e) {}
+  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('فكّرني · الدعم الفني', { body: text, icon: 'icons/pinshti-mark.png' }); } catch (e) {}
 }
 function supStart() {
   supMsgs = []; supLocal = []; supThreads = []; supSel = null; supSelMsgs = []; supInit = false;
@@ -1417,7 +1417,7 @@ const supBubble = (m, adminView) => {
   const mine = adminView ? m.from === 'support' : m.from === 'user';
   const isSup = m.from === 'support' || m.from === 'bot';
   return '<div class="bub ' + (mine ? 'me' : 'them') + (isSup ? ' sup-side' : '') + (m.from === 'bot' ? ' bot' : '') + '">' +
-    (isSup && !adminView ? '<img src="icons/pinshti.png" alt="" class="bub-av" width="30" height="30">' : '') +
+    (isSup && !adminView ? '<img src="icons/pinshti-mark.png" alt="" class="bub-av" width="30" height="30">' : '') +
     '<div><p>' + esc(m.text).replace(/\n/g, '<br>') + '</p><small>' + (m.at ? supTime(m.at) : '') + (m.from === 'bot' ? ' · رد تلقائي' : '') + '</small></div></div>';
 };
 function renderSupport() {
