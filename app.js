@@ -47,7 +47,7 @@ const ICO = {
   plus: 'M12 5v14M5 12h14',
   warn: 'M12 8v5M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'
 };
-const KC = { license: 'var(--c-license)', card: 'var(--c-card)', doc: 'var(--c-doc)', appt: 'var(--c-appt)' };   // text colours; the card faces are the .k-* classes
+const KC = { license: 'var(--c-license)', card: 'var(--c-card)', doc: 'var(--c-doc)', appt: 'var(--c-appt)' };   // text colours; the card faces are the .t-* classes
 const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
 const colorOf = it => it.type === 'appt' ? 'var(--c-appt)' : (d => d <= 7 ? 'var(--red)' : d <= 30 ? 'var(--amber)' : 'var(--green)')(daysLeft(it.date));
 
@@ -202,7 +202,7 @@ function heroCard(i) {
   const num = appt && d === 0 && ft.t ? ft.t : dayNum(d), un = appt && d === 0 ? ft.ap || 'موعد' : d === 0 ? dayUnit(0) : dayUnit(d);
   const when = appt ? fmtDayMonth(i.date) + (i.time ? '، ' + timeStr(i.time) : '') : (d < 0 ? (fem(i.name) ? 'خلصت ' : 'خلص ') : 'لحد ') + fmtDate(i.date);
   const fresh = lastHero !== i.id; lastHero = i.id;
-  return '<article class="hero k-' + TYPE_KEY(i.type) + (fresh ? ' in' : '') + '" data-id="' + esc(i.id) + '">' +
+  return '<article class="hero ' + whenCls(i.date) + (fresh ? ' in' : '') + '" data-id="' + esc(i.id) + '">' +
     '<div class="hero-tx"><span>' + TYPES[TYPE_KEY(i.type)].label + (i.cycle && !appt ? ' كل ' + cycleLabel(i.cycle) : '') + (i.photo ? '، فيها صورة' : '') + '</span>' +
     '<h2>' + esc(i.name) + '</h2><span>' + when + '</span>' + (i.notes ? '<span class="hero-note">' + esc(i.notes) + '</span>' : '') +
     (isSnoozed(i) ? '<span>متأجلة لبكرة</span>' : '') + '</div>' +
@@ -212,12 +212,13 @@ function heroCard(i) {
     '<button type="button" class="hb pen" data-edit aria-label="تعديل ' + esc(i.name) + '" title="تعديل">' + svg(PEN) + '</button></div></article>';
 }
 const TYPE_KEY = t => TYPES[t] ? t : 'doc';
+const whenCls = date => { const d = daysLeft(date); return 't-' + (Object.keys(WHEN).find(k => WHEN[k](d)) || 'ok'); };   // card colour = how soon it is due
 /* one paper: a tap opens it (home) or edits it (lists) */
 function paperCard(i, act) {
   const d = daysLeft(i.date), appt = i.type === 'appt', ft = fmtTime(i.time);
   const num = appt && i.time ? ft.t : dayNum(d), un = appt && i.time ? ft.ap : dayUnit(d);
   const on = act === 'top' && lastHero === i.id;
-  return '<div class="paper k-' + TYPE_KEY(i.type) + (on ? ' on' : '') + '" data-id="' + esc(i.id) + '"><button type="button" class="pp" ' + (act === 'top' ? 'data-top aria-pressed="' + on + '"' : 'data-edit') + '>' +
+  return '<div class="paper ' + whenCls(i.date) + (on ? ' on' : '') + '" data-id="' + esc(i.id) + '"><button type="button" class="pp" ' + (act === 'top' ? 'data-top aria-pressed="' + on + '"' : 'data-edit') + '>' +
     '<span class="pp-tx"><b>' + esc(i.name) + '</b><small>' + (appt ? fmtDayMonth(i.date) : fmtDate(i.date)) + (isSnoozed(i) ? '، متأجلة لبكرة' : '') + '</small></span>' +
     '<span class="pp-n' + (num.length > 3 ? ' long' : '') + '"><b>' + esc(num) + '</b><small>' + esc(un) + '</small></span></button>' +
     (act === 'edit' ? '<button type="button" class="pp-ok" data-done aria-label="' + doneLabel(i) + ': ' + esc(i.name) + '" title="' + doneLabel(i) + '">' + svg('M5 12l5 5 9-10') + '</button>' : '') + '</div>';
@@ -248,7 +249,7 @@ function renderHome() {
     if (!list.some(i => i.id === h.id)) list.unshift(h);
     let cut = list.slice(0, 8); if (!cut.includes(h)) cut = cut.slice(0, 7).concat(h);
     box.innerHTML = cut.map(i => i.id === h.id ? heroCard(i) :
-      '<button type="button" class="strip k-' + TYPE_KEY(i.type) + '" data-top data-id="' + esc(i.id) + '"><b>' + esc(i.name) + '</b><span><b>' + esc(dayNum(daysLeft(i.date))) + '</b> ' + esc(isSnoozed(i) ? 'متأجلة' : dayUnit(daysLeft(i.date))) + '</span></button>').join('') +
+      '<button type="button" class="strip ' + whenCls(i.date) + '" data-top data-id="' + esc(i.id) + '"><b>' + esc(i.name) + '</b><span><b>' + esc(dayNum(daysLeft(i.date))) + '</b> ' + esc(isSnoozed(i) ? 'متأجلة' : dayUnit(daysLeft(i.date))) + '</span></button>').join('') +
       (all.length > cut.length ? '<a class="more" href="#papers">كل الورق (' + ar(all.length) + ')</a>' : '');
   }
   // time board
@@ -280,7 +281,7 @@ function renderList() {
   }
   box.className = 'lanes';
   if (appts) {
-    const up = comingAppts(), g = [['week', 'النهارده', d => d === 0], ['month', 'بكرة', d => d === 1], ['ok', 'خلال أسبوع', d => d > 1 && d <= 7], ['ok', 'بعد كده', d => d > 7]];
+    const up = comingAppts(), g = [['week', 'النهارده', d => d === 0], ['week', 'بكرة', d => d === 1], ['week', 'خلال أسبوع', d => d > 1 && d <= 7], ['month', 'بعد كده', d => d > 7]];
     box.innerHTML = up.length ? g.map(([k, l, f]) => laneHtml(k, l, up.filter(i => f(daysLeft(i.date))), 'edit')).join('') : emptyBox('مفيش مواعيد جاية', 'اكتبها زي ما بتقولها: معاد الدكتور بكرة الساعة ٦', true);
     return;
   }
@@ -360,7 +361,7 @@ function openQuick(text) {
 }
 function renderQuick() {
   const r = parseQuick($('#qkText').value), appt = r.type === 'appt', d = r.date ? daysLeft(r.date) : 0;
-  $('#qkCard').className = 'qk-card k-' + r.type;
+  $('#qkCard').className = 'qk-card ' + (r.date ? whenCls(r.date) : 't-month');
   $('#qkCard').innerHTML = '<div class="qk-top"><div><span>' + TYPES[r.type].label + '</span><h3>' + (esc(r.name) || 'الاسم') + '</h3></div><div class="hero-n' + (r.date && d === 0 ? ' long' : '') + '"><b>' + (r.date ? dayNum(d) : '؟') + '</b><span>' + (r.date ? dayUnit(d) : 'ناقص التاريخ') + '</span></div></div>' +
     '<dl><div><dt>' + (appt ? 'الموعد' : 'بتخلص') + '</dt><dd>' + (r.date ? fmtDate(r.date) : 'زوّد يوم وشهر') + '</dd></div><div><dt>' + (appt ? 'الساعة' : 'بتتجدد') + '</dt><dd>' + (appt ? (r.time ? timeStr(r.time) : 'طول اليوم') : r.cycle ? 'كل ' + cycleLabel(r.cycle) : 'مرة واحدة') + '</dd></div></dl>';
   const on = quickOffs(r);

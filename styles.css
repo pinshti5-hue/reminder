@@ -16,8 +16,8 @@
   --gold2:#F0CB6B;
   --c-license:#BBAEFF;--c-card:#6BD0E0;--c-doc:#F7B267;--c-appt:#FF9CC4;
 }
-/* card faces, one colour for each kind of paper (white text on all of them) */
-.k-license{--k:#5A3FCB}.k-card{--k:#0B6E80}.k-doc{--k:#A4550A}.k-appt{--k:#B8246A}
+/* card faces, one colour for how soon it is due (white text on all of them) */
+.t-late{--k:#A8243B}.t-week{--k:#8A5A00}.t-month{--k:#2456C9}.t-ok{--k:#0C6B62}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 body{background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/36px 36px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/36px 36px,var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
@@ -142,7 +142,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .lane h3{margin:0;display:flex;align-items:baseline;justify-content:space-between;padding-bottom:8px;border-bottom:3px solid var(--bar);font:700 16px "IBM Plex Sans Arabic",sans-serif}
 .lane h3 b{font:700 20px Alexandria,sans-serif}
 .lane .muted{margin:0;padding:12px 0}
-.l-late{--bar:#E5484D}.l-late h3{color:var(--red)}.l-week{--bar:var(--gold)}
+.l-late{--bar:#E5484D}.l-late h3{color:var(--red)}.l-week{--bar:var(--gold)}.l-month{--bar:#5B8CFF}.l-ok{--bar:#1FA896}
 .paper{position:relative;display:flex;border-radius:18px;background:var(--k);color:#fff;border:2px solid transparent;transition:transform .15s}
 .paper:hover{transform:translateY(-2px)}
 .paper.on{border-color:var(--gold)}
