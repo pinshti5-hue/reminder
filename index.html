@@ -131,6 +131,12 @@
           <label class="line"><span>وقت تنبيهات التجديد</span><input type="time" id="setAlertTime"></label>
         </fieldset>
         <fieldset class="panel">
+          <legend>تهنئة أعياد الميلاد</legend>
+          <label class="field"><span>الرسالة اللي هتتكتب في الواتساب. اكتب <b dir="rtl">{الاسم}</b> وهيتحط مكانها اسم الشخص</span><textarea id="setBdayMsg" rows="3" maxlength="500"></textarea></label>
+          <p class="hint">كده هتطلع: <span id="setBdayPrev"></span></p>
+          <button type="button" class="btn ghost sm" id="setBdayReset">رجّع التهنئة الأصلية</button>
+        </fieldset>
+        <fieldset class="panel">
           <legend>الشكل</legend>
           <div class="seg" id="setTheme">
             <button type="button" data-v="auto">زي الجهاز</button><button type="button" data-v="light">فاتح</button><button type="button" data-v="dark">غامق</button>
@@ -218,6 +224,7 @@
     <div class="two">
       <label class="field"><span id="fDateLabel">تاريخ الانتهاء</span><input id="fDate" type="date" required></label>
       <label class="field" id="fTimeWrap"><span>الساعة</span><input id="fTime" type="time"></label>
+      <label class="field" id="fPhoneWrap" hidden><span>رقم الموبايل (واتساب)</span><input id="fPhone" type="tel" inputmode="tel" maxlength="30" dir="ltr" placeholder="01xxxxxxxxx" autocomplete="off"></label>
       <label class="field" id="fCycleWrap"><span>بيتجدد كل</span>
         <select id="fCycle">
           <option value="0">مش بيتجدد</option><option value="1">شهر</option><option value="3">٣ شهور</option><option value="6">٦ شهور</option>
@@ -227,7 +234,7 @@
     </div>
     <div class="hint strong" id="fLeft"></div>
     <div class="field"><span>فكّرني قبلها بـ</span><div class="offs" id="fOffs"></div></div>
-    <div class="field"><span>صورة المستند</span>
+    <div class="field" id="fPhotoWrap"><span>صورة المستند</span>
       <div class="photo-row">
         <img id="fPhotoPrev" alt="صورة المستند" hidden>
         <label class="photo-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span id="fPhotoTxt">صوّر أو ارفع صورة</span><input id="fPhoto" type="file" accept="image/*" capture="environment" hidden></label>
