@@ -36,8 +36,10 @@ const TYPES = {
   license: { label: 'رخصة', plural: 'التراخيص', d: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5' },
   card: { label: 'كارت', plural: 'الكروت', d: 'M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM7 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 16c.6-1.3 1.7-2 3-2s2.4.7 3 2M15 10h4M15 14h3' },
   doc: { label: 'مستند', plural: 'المستندات', d: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4' },
-  appt: { label: 'موعد', plural: 'المواعيد', d: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M8 2v4M16 2v4' }
+  appt: { label: 'موعد', plural: 'المواعيد', d: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M8 2v4M16 2v4' },
+  bday: { label: 'عيد ميلاد', plural: 'أعياد الميلاد', d: 'M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 16c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0M12 12V8M12 5.5c.8-.8.8-1.7 0-2.5-.8.8-.8 1.7 0 2.5z' }
 };
+const WA_ICO = 'M3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 8 19.3zM9 8.5c0 3.5 3 6.5 6.5 6.5l1.2-1.6-2.1-1-1 .9c-1-.4-2-1.4-2.4-2.4l.9-1-1-2.1z';
 const ICO = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   sun: 'M12 3v2M12 19v2M5 5l1.4 1.4M17.6 17.6 19 19M3 12h2M19 12h2M5 19l1.4-1.4M17.6 6.4 19 5M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
@@ -47,14 +49,36 @@ const ICO = {
   plus: 'M12 5v14M5 12h14',
   warn: 'M12 8v5M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'
 };
-const KC = { license: 'var(--c-license)', card: 'var(--c-card)', doc: 'var(--c-doc)', appt: 'var(--c-appt)' };   // text colours; the card faces are the .t-* classes
+const KC = { license: 'var(--c-license)', card: 'var(--c-card)', doc: 'var(--c-doc)', appt: 'var(--c-appt)', bday: 'var(--c-bday)' };   // text colours; the card faces are the .t-* classes
 const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
-const colorOf = it => it.type === 'appt' ? 'var(--c-appt)' : (d => d <= 7 ? 'var(--red)' : d <= 30 ? 'var(--amber)' : 'var(--green)')(daysLeft(it.date));
+const colorOf = it => it.type === 'appt' ? 'var(--c-appt)' : it.type === 'bday' ? 'var(--c-bday)' : (d => d <= 7 ? 'var(--red)' : d <= 30 ? 'var(--amber)' : 'var(--green)')(daysLeft(it.date));
 
 /* ---------- storage ----------
    Items and settings live in Firestore under users/{uid} (synced across devices, offline-capable).
    Per-device state (which notifications already fired, today's ticks, morning screen) stays in localStorage. */
 const defaults = () => ({ morning: '09:00', lead: 15, offs: [30, 7, 1], alertTime: '09:00', theme: 'auto', dailyScreen: true });
+
+/* ---------- birthdays ----------
+   A birthday keeps the date of birth in "born" and its next birthday in "date", so every list, alert and
+   push treats it like any dated item; the day after, it moves on to next year by itself. */
+const BD_MSG = 'كل سنة وإنت طيب يا {الاسم} 🎉 ربنا يسعدك ويحققلك كل اللي بتتمناه.';
+const nextBday = (born, from) => {
+  from = from || todayIso();
+  const [, m, d] = born.split('-').map(Number), y = +from.slice(0, 4);
+  const on = Y => Y + '-' + pad(m) + '-' + pad(Math.min(d, new Date(Y, m, 0).getDate()));   // 29 Feb -> 28 Feb
+  return on(y) >= from ? on(y) : on(y + 1);
+};
+const bdDate = i => i.date && i.date >= todayIso() ? i.date : nextBday(i.born || i.date);
+const bdAge = i => { const b = +(i.born || '').slice(0, 4), n = +bdDate(i).slice(0, 4) - b; return b > 1900 && n > 0 && n < 120 ? n : 0; };
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
+const bdText = i => (String(db.settings.bdayMsg || '').trim() || BD_MSG).replace(/\{(الاسم|اسم|name)\}/g, firstName(i.name));
+const bdLink = i => 'https://wa.me/' + (waPhone(i.phone) || '') + '?text=' + encodeURIComponent(bdText(i));
+const bdDay = s => parse(s).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
+function rollBdays() {   // yesterday's birthdays move on to next year
+  let moved = false;
+  for (const i of db.items) if (i.type === 'bday' && !i.archived && i.date && i.date < todayIso()) { i.date = nextBday(i.born || i.date); delete i.snooze; moved = true; }
+  return moved;
+}
 let db = { items: [], settings: defaults(), fired: {}, doneDays: {}, lastMorning: '' };
 let me = null;            // { uid, username, displayName, role }
 let fs = null, userRef = null;
@@ -138,10 +162,11 @@ const sorted = list => list.slice().sort((a, b) => a.date.localeCompare(b.date) 
 function attention() {
   const t = todayIso(), tm = addDays(t, 1);
   return sorted(active().filter(i => !isSnoozed(i) && (
-    i.type === 'appt' ? (i.date === t || i.date === tm) && !isPastAppt(i) : daysLeft(i.date) <= 7)));
+    i.type === 'appt' ? (i.date === t || i.date === tm) && !isPastAppt(i) : i.type === 'bday' ? daysLeft(i.date) <= 1 : daysLeft(i.date) <= 7)));
 }
 const leftText = i => {
   if (i.type === 'appt') return i.date === todayIso() ? (i.time ? timeStr(i.time) : 'النهارده') : i.date === addDays(todayIso(), 1) ? 'بكرة' : fmtDayMonth(i.date);
+  if (i.type === 'bday') { const b = daysLeft(bdDate(i)); return b === 0 ? 'النهارده 🎂' : b === 1 ? 'بكرة' : 'باقي ' + nWithUnit(b); }
   const d = daysLeft(i.date);
   return d < 0 ? 'متأخر ' + nWithUnit(-d) : d === 0 ? 'آخر يوم النهارده' : d === 1 ? 'باقي يوم' : 'باقي ' + nWithUnit(d);
 };
@@ -153,8 +178,8 @@ function route() {
   let h = location.hash.slice(1) || 'home';
   if (h === 'today') { openToday(); history.replaceState(null, '', '#home'); h = 'home'; }
   if (h.startsWith('type-')) { filter = h.slice(5); h = filter === 'appt' ? 'appts' : 'papers'; if (h === 'appts') filter = 'all'; }
-  if (!['home', 'papers', 'appts', 'import', 'settings', 'users', 'support'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
-  $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + (h === 'papers' || h === 'appts' ? 'list' : h); });
+  if (!['home', 'papers', 'appts', 'bdays', 'import', 'settings', 'users', 'support'].includes(h) || (h === 'users' && (!me || me.role !== 'superadmin'))) h = 'home';
+  $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + (h === 'papers' || h === 'appts' || h === 'bdays' ? 'list' : h); });
   if (h !== current && query) { query = ''; $('#search').value = ''; }
   current = h;
   render();
@@ -169,11 +194,11 @@ function renderNav() {
   const boss = me && me.role === 'superadmin', on = (...v) => v.includes(current);
   const SUP = 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8.5 11h.01M12 11h.01M15.5 11h.01';
   const link = (href, label, d, sel, n) => '<a href="' + href + '"' + (sel ? ' class="on" aria-current="page"' : '') + '><span class="ic">' + svg(d) + (n ? '<small>' + ar(n) + '</small>' : '') + '</span>' + label + '</a>';
-  $('#nav').innerHTML = link('#home', 'الرئيسية', ICO.home, on('home')) + link('#appts', 'المواعيد', TYPES.appt.d, on('appts')) + link('#papers', 'كل الورق', ICO.wallet, on('papers')) +
+  $('#nav').innerHTML = link('#home', 'الرئيسية', ICO.home, on('home')) + link('#appts', 'المواعيد', TYPES.appt.d, on('appts')) + link('#bdays', 'أعياد الميلاد', TYPES.bday.d, on('bdays'), bdays().filter(i => i.date === todayIso()).length) + link('#papers', 'كل الورق', ICO.wallet, on('papers')) +
     link('#import', 'رفع إكسل', ICO.xls, on('import')) + link('#support', 'الدعم', SUP, on('support'), supBadge()) +
     (boss ? link('#users', 'المستخدمين', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', on('users'), resetReqs.length) : '') +
     link('#settings', 'الإعدادات', ICO.gear, on('settings'));
-  $('#tabbar').innerHTML = link('#home', 'الرئيسية', ICO.home, on('home')) + link('#appts', 'المواعيد', TYPES.appt.d, on('appts')) +
+  $('#tabbar').innerHTML = link('#home', 'الرئيسية', ICO.home, on('home')) + link('#appts', 'المواعيد', TYPES.appt.d, on('appts', 'bdays')) +
     '<button type="button" class="plus" data-add aria-label="إضافة">' + svg(ICO.plus) + '</button>' +
     link('#papers', 'الورق', ICO.wallet, on('papers')) +
     '<button type="button" data-bell aria-expanded="' + !$('#fabPanel').hidden + '"><span class="ic">' + svg('M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0') + (attention().length ? '<small>' + ar(attention().length) + '</small>' : '') + '</span>تنبيهات</button>';
@@ -190,7 +215,8 @@ const doneLabel = i => i.type === 'appt' || !i.cycle ? 'خلصت' : fem(i.name) 
 const LANES = [['late', 'متأخر'], ['week', 'الأسبوع ده'], ['month', 'الشهر ده'], ['ok', 'بعد كده']];
 const PEN = 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4';
 const CLOCK = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2';
-const papers = () => sorted(active().filter(i => i.type !== 'appt'));
+const papers = () => sorted(active().filter(i => i.type !== 'appt' && i.type !== 'bday'));
+const bdays = () => sorted(active().filter(i => i.type === 'bday'));
 const comingAppts = () => sorted(active().filter(i => i.type === 'appt' && !isPastAppt(i)));
 
 function heroItem() {
@@ -261,25 +287,37 @@ function renderHome() {
   const nextTm = sorted(active().filter(i => i.type === 'appt' && i.date === addDays(todayIso(), 1)))[0];
   $('#appts').innerHTML = (ap.length ? '<ol class="day">' + ap.map(k => '<li class="dl' + (k.done ? ' done' : '') + (next && k.id === next.id ? ' next' : '') + '"><span class="tm">' + esc(k.label) + '</span><i aria-hidden="true"></i><button type="button" data-id="' + esc(k.id) + '" data-edit><b>' + esc(k.title) + '</b><small>' + (k.done ? 'اتعملت' : next && k.id === next.id ? 'الجاي' + (k.note ? '، ' + esc(k.note.slice(0, 60)) : '') : esc(k.note.slice(0, 60))) + '</small></button></li>').join('') + '</ol>'
     : '<p class="muted">مفيش مواعيد النهارده</p>') +
-    (nextTm ? '<p class="tomorrow">بكرة ' + (nextTm.time ? timeStr(nextTm.time) + ' ' : '') + esc(nextTm.name) + '</p>' : '');
+    (nextTm ? '<p class="tomorrow">بكرة ' + (nextTm.time ? timeStr(nextTm.time) + ' ' : '') + esc(nextTm.name) + '</p>' : '') +
+    bdays().filter(i => !isSnoozed(i) && daysLeft(i.date) <= 1).map(i => '<div class="bd-day" data-id="' + esc(i.id) + '"><span class="bd-ic">' + svg(TYPES.bday.d) + '</span><button type="button" data-edit><b>' + (i.date === todayIso() ? 'النهارده' : 'بكرة') + ' عيد ميلاد ' + esc(i.name) + '</b>' + (bdAge(i) ? '<small>' + (i.date === todayIso() ? 'كمّل ' : 'هيكمّل ') + ar(bdAge(i)) + ' سنة</small>' : '') + '</button><a class="bd-wa sm" href="' + esc(bdLink(i)) + '" target="_blank" rel="noopener">' + svg(WA_ICO) + '<span>ابعت تهنئة</span></a></div>').join('');
 }
 const cycleLabel = m => ({ 1: 'شهر', 2: 'شهرين', 3: '٣ شهور', 6: '٦ شهور', 12: 'سنة', 24: 'سنتين' })[m] || (m % 12 === 0 ? ar(m / 12) + ' ' + (m / 12 <= 10 ? 'سنين' : 'سنة') : ar(m) + ' شهور');
 
 /* ---------- render: all papers / appointments ---------- */
 function renderList() {
-  const appts = current === 'appts', q = normName(query);
-  $('#listTitle').textContent = appts ? 'المواعيد' : 'كل الورق';
+  const appts = current === 'appts', bd = current === 'bdays', q = normName(query);
+  $('#listTitle').textContent = appts ? 'المواعيد' : bd ? 'أعياد الميلاد' : 'كل الورق';
   const all = papers(), counts = {}; all.forEach(i => { counts[i.type] = (counts[i.type] || 0) + 1; });
-  $('#chips').hidden = appts || !!q;
-  $('#chips').innerHTML = [['all', 'الكل'], ['license', 'التراخيص'], ['card', 'الكروت'], ['doc', 'المستندات']]
+  $('#chips').hidden = !!q;
+  // appointments and birthdays share one screen with two tabs; papers filter by kind
+  $('#chips').innerHTML = appts || bd
+    ? [['#appts', 'المواعيد', 'appt', comingAppts().length], ['#bdays', 'أعياد الميلاد', 'bday', bdays().length]].map(([href, l, k, n]) => '<a class="chip' + (current === href.slice(1) ? ' on' : '') + '" href="' + href + '"' + (current === href.slice(1) ? ' aria-current="page"' : '') + ' style="--c:' + KC[k] + '">' + l + ' <em>' + ar(n) + '</em></a>').join('')
+    : [['all', 'الكل'], ['license', 'التراخيص'], ['card', 'الكروت'], ['doc', 'المستندات']]
     .map(([k, l]) => '<button type="button" class="chip' + (filter === k ? ' on' : '') + '" aria-pressed="' + (filter === k) + '" data-filter="' + k + '" style="--c:' + (KC[k] || 'var(--ink)') + '">' + l + ' <em>' + ar(k === 'all' ? all.length : counts[k] || 0) + '</em></button>').join('');
   const box = $('#listBody');
   if (q) {
     const hit = all.concat(comingAppts()).filter(i => normName(i.name + ' ' + (i.notes || '')).includes(q));
+    const hitB = bdays().filter(i => normName(i.name + ' ' + (i.notes || '')).includes(q));
+    if (hitB.length) { box.className = 'found'; box.innerHTML = hit.map(i => paperCard(i, 'edit')).join('') + hitB.map(bdayRow).join(''); return; }
     box.className = 'found'; box.innerHTML = hit.length ? hit.map(i => paperCard(i, 'edit')).join('') : emptyBox('مفيش نتيجة', 'جرّب كلمة تانية من الاسم أو الملاحظات');
     return;
   }
   box.className = 'lanes';
+  if (bd) {
+    const list = bdays();
+    box.className = 'bdlist';
+    box.innerHTML = list.length ? list.map(bdayRow).join('') : emptyBox('لسه مفيش أعياد ميلاد', 'ضيف اسم الشخص وتاريخ ميلاده ورقم موبايله، وهفكّرك في يومه وتبعتله تهنئة على الواتساب بضغطة', true);
+    return;
+  }
   if (appts) {
     const up = comingAppts(), g = [['week', 'النهارده', d => d === 0], ['week', 'بكرة', d => d === 1], ['week', 'خلال أسبوع', d => d > 1 && d <= 7], ['month', 'بعد كده', d => d > 7]];
     box.innerHTML = up.length ? g.map(([k, l, f]) => laneHtml(k, l, up.filter(i => f(daysLeft(i.date))), 'edit')).join('') : emptyBox('مفيش مواعيد جاية', 'اكتبها زي ما بتقولها: معاد الدكتور بكرة الساعة ٦', true);
@@ -289,6 +327,15 @@ function renderList() {
   box.innerHTML = list.length ? LANES.map(([k, l]) => laneHtml(k, l, list.filter(i => WHEN[k](daysLeft(i.date))), 'edit')).join('') : emptyBox('مفيش حاجة هنا', 'ضيف أول واحدة', true);
 }
 $('#search').addEventListener('input', e => { query = e.target.value; renderList(); });
+function bdayRow(i) {
+  const d = daysLeft(bdDate(i)), age = bdAge(i);
+  const num = d === 0 ? '🎂' : d === 1 ? 'بكرة' : ar(d), un = d === 0 ? 'النهارده' : d === 1 ? '' : unit(d);
+  return '<div class="bd' + (d === 0 ? ' now' : d <= 7 ? ' soon' : '') + '" data-id="' + esc(i.id) + '">' +
+    '<button type="button" class="bd-main" data-edit><span class="bd-ic">' + svg(TYPES.bday.d) + '</span>' +
+    '<span class="bd-tx"><b>' + esc(i.name) + '</b><small>' + bdDay(bdDate(i)) + (age ? ' · ' + (d === 0 ? 'كمّل ' : 'هيكمّل ') + ar(age) + ' سنة' : '') + (i.phone ? '' : ' · مفيش رقم') + '</small></span>' +
+    '<span class="bd-n' + (num.length > 3 ? ' long' : '') + '"><b>' + num + '</b><small>' + un + '</small></span></button>' +
+    '<a class="bd-wa" href="' + esc(bdLink(i)) + '" target="_blank" rel="noopener" aria-label="ابعت تهنئة لـ ' + esc(i.name) + ' على الواتساب" title="ابعت تهنئة على الواتساب">' + svg(WA_ICO) + '<span>تهنئة</span></a></div>';
+}
 
 /* ---------- quick add: read a sentence such as "رخصة المحل ٨ يناير كل سنة". Everything happens on this device. ---------- */
 const MON = [['يناير'], ['فبراير'], ['مارس'], ['ابريل'], ['مايو'], ['يونيو', 'يونيه'], ['يوليو', 'يوليه'], ['اغسطس'], ['سبتمبر'], ['اكتوبر'], ['نوفمبر'], ['ديسمبر']];
@@ -430,11 +477,11 @@ const ed = $('#editor');
 let edItem = null, edPhoto = undefined;
 function openEditor(id, preset, pre) {
   const it = id ? db.items.find(i => i.id === id) : null;
-  edItem = it ? { ...it, offs: [...(it.offs || [])] } : { id: uid(), type: preset || 'license', name: '', date: '', time: '', cycle: 12, offs: [...db.settings.offs], notes: '' };
+  edItem = it ? { ...it, offs: [...(it.offs || [])] } : { id: uid(), type: preset || 'license', name: '', date: '', time: '', cycle: preset === 'bday' ? 0 : 12, offs: preset === 'bday' ? [1] : [...db.settings.offs], notes: '' };
   if (!it && pre) Object.assign(edItem, { name: pre.name, date: pre.date, time: pre.time, cycle: pre.cycle, offs: pre.offs || (pre.type === 'appt' ? [1] : edItem.offs) });
   edPhoto = undefined;
   $('#editorTitle').textContent = it ? 'تعديل' : 'إضافة جديدة';
-  $('#fName').value = edItem.name; $('#fDate').value = edItem.date; $('#fTime').value = edItem.time || '';
+  $('#fName').value = edItem.name; $('#fDate').value = edItem.type === 'bday' ? edItem.born || edItem.date : edItem.date; $('#fTime').value = edItem.time || ''; $('#fPhone').value = edItem.phone || '';
   $$('#fCycle [data-extra]').forEach(o => o.remove());
   if (edItem.cycle && !$('#fCycle option[value="' + (+edItem.cycle) + '"]')) { const o = new Option(cycleLabel(+edItem.cycle), String(+edItem.cycle)); o.dataset.extra = '1'; $('#fCycle').add(o); }
   $('#fCycle').value = String(edItem.cycle || 0); $('#fNotes').value = edItem.notes || '';
@@ -448,12 +495,14 @@ function openEditor(id, preset, pre) {
 }
 function edType(t, keepOffs) {
   edItem.type = t;
-  $('#fType').innerHTML = Object.entries({ appt: 'موعد', doc: 'مستند', card: 'كارت', license: 'رخصة' })
+  $('#fType').innerHTML = Object.entries({ appt: 'موعد', doc: 'مستند', card: 'كارت', license: 'رخصة', bday: 'عيد ميلاد' })
     .map(([k, l]) => '<button type="button" role="radio" aria-checked="' + (k === t) + '" class="' + (k === t ? 'on' : '') + '" data-type="' + k + '">' + l + '</button>').join('');
-  const appt = t === 'appt';
-  $('#fTimeWrap').hidden = !appt; $('#fCycleWrap').hidden = appt;
-  $('#fDateLabel').textContent = appt ? 'التاريخ' : 'تاريخ الانتهاء';
-  if (!keepOffs) edItem.offs = appt ? [1] : [...db.settings.offs];
+  const appt = t === 'appt', bd = t === 'bday';
+  $('#fTimeWrap').hidden = !appt; $('#fCycleWrap').hidden = appt || bd;
+  $('#fPhoneWrap').hidden = !bd; $('#fPhotoWrap').hidden = bd;
+  $('#fDateLabel').textContent = appt ? 'التاريخ' : bd ? 'تاريخ الميلاد' : 'تاريخ الانتهاء';
+  $('#fName').placeholder = bd ? 'مثلاً: سارة أحمد' : appt ? 'مثلاً: معاد الدكتور' : 'مثلاً: رخصة المحل التجاري';
+  if (!keepOffs) edItem.offs = appt || bd ? [1] : [...db.settings.offs];
   edOffs(); edLeft();
 }
 const OFFS = [90, 60, 30, 14, 7, 3, 1];
@@ -463,9 +512,9 @@ function edOffs() {
 function edLeft() {
   const v = $('#fDate').value, el = $('#fLeft');
   if (!v) { el.textContent = ''; return; }
-  const fake = { type: edItem.type, date: v };
+  const fake = edItem.type === 'bday' ? { type: 'bday', born: v, date: nextBday(v) } : { type: edItem.type, date: v };
   el.style.color = colorOf(fake);
-  el.textContent = edItem.type === 'appt' ? fmtDayMonth(v) : leftText(fake);
+  el.textContent = edItem.type === 'appt' ? fmtDayMonth(v) : edItem.type === 'bday' ? 'عيد ميلاده الجاي ' + fmtDayMonth(fake.date) + ' · ' + leftText(fake) + (bdAge(fake) ? ' · هيكمّل ' + ar(bdAge(fake)) + ' سنة' : '') : leftText(fake);
 }
 $('#fType').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b) edType(b.dataset.type); });
 $('#fOffs').addEventListener('click', e => {
@@ -503,7 +552,7 @@ $('#fDup').addEventListener('click', e => {
   if (b.dataset.dup === 'open') { if (same) openEditor(same.id); return; }
   if (b.dataset.dup === 'new' || !same) { edDupOk = true; $('#itemForm').requestSubmit(); return; }
   const date = $('#fDate').value; if (!date) { toast('اكتب التاريخ الجديد الأول'); $('#fDate').focus(); return; }
-  snapshot(); same.date = date; if (edItem.type === 'appt' && $('#fTime').value) same.time = $('#fTime').value; delete same.snooze;
+  snapshot(); if (same.type === 'bday') { same.born = date; same.date = nextBday(date); } else same.date = date; if (edItem.type === 'appt' && $('#fTime').value) same.time = $('#fTime').value; delete same.snooze;
   save(); ed.close(); render(); toast('اتحدّث ميعاد «' + same.name + '»', 'تراجع', undo);
 });
 $('#itemForm').addEventListener('submit', async e => {
@@ -517,6 +566,8 @@ $('#itemForm').addEventListener('submit', async e => {
   }
   snapshot();
   const it = { ...edItem, name, date, notes: $('#fNotes').value.trim(), time: edItem.type === 'appt' ? $('#fTime').value : '', cycle: edItem.type === 'appt' ? 0 : +$('#fCycle').value };
+  if (it.type === 'bday') { it.born = date; it.date = nextBday(date); it.cycle = 0; it.phone = $('#fPhone').value.trim().slice(0, 30); }
+  else { delete it.born; delete it.phone; }
   try {
     if (edPhoto) { await idb.set(it.id, edPhoto); it.photo = true; }
     if (edPhoto === null) { await idb.del(it.id); it.photo = false; }
@@ -589,7 +640,7 @@ function snooze(id) {
 }
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.closest('[data-add]')) { openQuick(''); return; }
+  if (t.closest('[data-add]')) { if (current === 'bdays') openEditor(null, 'bday'); else openQuick(''); return; }
   if (t.closest('[data-bell]')) { toggleFab($('#fabPanel').hidden); return; }
   if (!t.closest('.fab-wrap') && !$('#fabPanel').hidden) toggleFab(false);
   if (t.closest('[data-close]')) { t.closest('dialog').close(); return; }
@@ -610,11 +661,12 @@ function todayTasks() {
   for (const i of active()) {
     if (isSnoozed(i)) continue;
     if (i.type === 'appt') { if (i.date === t) out.push({ id: i.id, time: i.time, label: i.time ? timeStr(i.time) : 'طول اليوم', title: i.name, note: i.notes || '', kind: 'appt' }); continue; }
+    if (i.type === 'bday') { if (i.date === t) out.push({ id: i.id, label: '🎂 عيد ميلاد', title: 'ابعت تهنئة لـ ' + i.name, note: bdAge(i) ? 'كمّل ' + ar(bdAge(i)) + ' سنة' : 'عيد ميلاده النهارده', kind: 'bday' }); continue; }
     const d = daysLeft(i.date);
     if (d < 0) out.push({ id: i.id, label: 'متأخر', title: 'تجديد ' + i.name, note: 'خلص ' + fmtDate(i.date) + (i.notes ? ' · ' + i.notes : ''), kind: 'late' });
     else if (d <= 7 || (i.offs || []).includes(d) || offs.has(d)) out.push({ id: i.id, label: 'طول اليوم', title: i.name + (d === 0 ? ': آخر يوم النهارده' : ': باقي ' + nWithUnit(d)), note: i.notes || 'ابدأ جهّز ورق التجديد', kind: d <= 7 ? 'due' : 'soon' });
   }
-  const rank = { late: 0, appt: 1, due: 2, soon: 3 };
+  const rank = { late: 0, appt: 1, bday: 1, due: 2, soon: 3 };
   out.sort((a, b) => rank[a.kind] - rank[b.kind] || (a.time || '').localeCompare(b.time || ''));
   out.forEach(k => { k.done = !!done[k.id]; });
   return out;
@@ -639,6 +691,13 @@ function renderToday() {
     const col = k.kind === 'late' || k.kind === 'due' ? 'var(--red)' : k.kind === 'soon' ? 'var(--amber)' : k.id === nextId ? 'var(--accent)' : 'var(--ink)';
     return '<label class="task ' + (k.done ? 'done ' : '') + (k.id === nextId ? 'next' : '') + '"><span class="t" style="color:' + (k.done ? 'var(--sub)' : col) + '">' + esc(k.label) + '</span><input type="checkbox" data-task="' + esc(k.id) + '" ' + (k.done ? 'checked' : '') + '><span><span class="ti">' + esc(k.title) + '</span><br><small' + (k.id === nextId ? ' style="color:var(--accent)"' : '') + '>' + esc(k.id === nextId ? 'الجاي · ' + (k.note || '') : k.note) + '</small></span></label>';
   }).join('') : '<p class="muted">مفيش مواعيد ولا تجديدات النهارده. يوم هادي!</p>';
+  tasks.filter(k => k.kind === 'bday').forEach(k => {   // the greeting button next to today's birthdays
+    const it = db.items.find(i => i.id === k.id), box = $('#tdTasks [data-task="' + k.id + '"]');
+    if (!it || !box) return;
+    const a = document.createElement('a'); a.className = 'bd-wa sm'; a.href = bdLink(it); a.target = '_blank'; a.rel = 'noopener';
+    a.innerHTML = svg(WA_ICO) + '<span>تهنئة</span>'; a.addEventListener('click', () => { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); });
+    box.closest('label').appendChild(a);
+  });
   $('#tdDaily').checked = db.settings.dailyScreen;
   $('#tdDailyTxt').textContent = 'اعرض الشاشة دي كل يوم الساعة ' + timeStr(db.settings.morning);
   // day arc 8am -> 8pm, right to left
@@ -684,7 +743,7 @@ async function notify(key, title, body, opt) {
   if (pushOn && !/^test:/.test(key)) { if (!document.hidden) toast(title); return; }
   const o = { body, tag: key, dir: 'rtl', lang: 'ar', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { id: opt.id || null }, requireInteraction: !!opt.urgent };
   try {
-    if (swReg) await swReg.showNotification(title, { ...o, actions: opt.id ? [{ action: 'done', title: opt.appt ? 'تمام' : 'اتجددت' }, { action: 'snooze', title: 'فكّرني بكرة' }] : [] });
+    if (swReg) await swReg.showNotification(title, { ...o, actions: opt.bday ? [{ action: 'wish', title: 'ابعت تهنئة 🎉' }] : opt.id ? [{ action: 'done', title: opt.appt ? 'تمام' : 'اتجددت' }, { action: 'snooze', title: 'فكّرني بكرة' }] : [] });
     else new Notification(title, o);
   } catch (e) { try { new Notification(title, o); } catch (e2) { toast(title); } }
 }
@@ -696,8 +755,15 @@ function tick() {
     if (db.fired[key] || now < when || now > when + window) return;
     db.fired[key] = now; notify(key, title, body, opt);
   };
+  if (rollBdays()) save();
   for (const i of active()) {
     if (isSnoozed(i)) continue;
+    if (i.type === 'bday') {
+      for (const o of [...new Set([...(i.offs || []), 0])]) fire(i.id + ':' + i.date + ':o' + o, at(addDays(i.date, -o)), 18 * 3600e3,
+        o === 0 ? '🎂 النهارده عيد ميلاد ' + i.name : (o === 1 ? 'بكرة' : 'بعد ' + nWithUnit(o)) + ' عيد ميلاد ' + i.name,
+        o === 0 ? 'ابعتله تهنئة على الواتساب بضغطة' : fmtDayMonth(i.date), { id: i.id, bday: true, urgent: o === 0 });
+      continue;
+    }
     if (i.type === 'appt') {
       if (i.time) {
         const tt = apptTime(i);
@@ -761,11 +827,18 @@ function upcoming(from, to) {
   const s = db.settings, out = [];
   const [ah, am] = s.alertTime.split(':').map(Number), [mh, mm] = s.morning.split(':').map(Number);
   const at = (d, h, m) => { const x = parse(d); x.setHours(h, m, 0, 0); return x.getTime(); };
-  const add = (key, when, title, body, opt) => { if (when > from && when <= to) out.push({ key, when, title, body, id: opt.id || '', appt: opt.appt ? 1 : 0, urgent: opt.urgent ? 1 : 0 }); };
+  const add = (key, when, title, body, opt) => { if (when > from && when <= to) out.push({ key, when, title, body, id: opt.id || '', appt: opt.bday ? 2 : opt.appt ? 1 : 0, urgent: opt.urgent ? 1 : 0 }); };
   const live = active().filter(i => i.date), t0 = iso(new Date(from)), tEnd = iso(new Date(to)), lateEnd = addDays(t0, 7);
   if (live.length && s.dailyScreen) for (let t = t0; t <= tEnd; t = addDays(t, 1)) add('morning:' + t, at(t, mh, mm), 'صباح الخير، خطة النهارده جاهزة', 'اضغط تشوف حاجات النهارده.', {});
   for (const i of live) {
     const snoozed = t => i.snooze && i.snooze > t;
+    if (i.type === 'bday') {   // this year's and next year's, so the queue never runs dry
+      for (const date of [bdDate(i), nextBday(i.born || i.date, addDays(bdDate(i), 1))]) for (const o of [...new Set([...(i.offs || []), 0])]) {
+        const t = addDays(date, -o);
+        if (!snoozed(t)) add(i.id + ':' + date + ':o' + o, at(t, ah, am), o === 0 ? '🎂 النهارده عيد ميلاد ' + i.name : (o === 1 ? 'بكرة' : 'بعد ' + nWithUnit(o)) + ' عيد ميلاد ' + i.name, o === 0 ? 'ابعتله تهنئة على الواتساب بضغطة' : fmtDayMonth(date), { id: i.id, bday: true, urgent: o === 0 });
+      }
+      continue;
+    }
     if (i.type === 'appt') {
       if (i.time && !snoozed(i.date)) add(i.id + ':' + i.date + ':' + i.time + ':lead', apptTime(i) - s.lead * 60e3, i.name + ' الساعة ' + timeStr(i.time), (s.lead > 0 ? 'كمان ' + ar(s.lead) + ' دقيقة' : 'دلوقتي') + (i.notes ? ' · ' + i.notes : ''), { id: i.id, appt: true, urgent: true });
       for (const o of i.offs || []) { const t = addDays(i.date, -o); if (!snoozed(t)) add(i.id + ':' + i.date + ':o' + o, at(t, ah, am), 'فكّرني: ' + i.name + (o === 1 ? ' بكرة' : ' بعد ' + nWithUnit(o)), fmtDayMonth(i.date) + (i.time ? ' الساعة ' + timeStr(i.time) : ''), { id: i.id, appt: true }); }
@@ -819,6 +892,8 @@ if (!('documentPictureInPicture' in window)) $('#popFloat').hidden = true;
 function renderSettings() {
   const s = db.settings;
   $('#setMorning').value = s.morning; $('#setLead').value = s.lead; $('#setAlertTime').value = s.alertTime;
+  if (document.activeElement !== $('#setBdayMsg')) $('#setBdayMsg').value = String(s.bdayMsg || '').trim() || BD_MSG;
+  $('#setBdayPrev').textContent = bdText({ name: 'سارة أحمد' });
   $('#setOffs').innerHTML = OFFS.map(o => '<button type="button" class="off ' + (s.offs.includes(o) ? 'on' : '') + '" data-soff="' + o + '">' + (s.offs.includes(o) ? '✓ ' : '') + (o === 1 ? 'يوم' : o === 7 ? 'أسبوع' : o === 30 ? 'شهر' : o === 60 ? 'شهرين' : o === 90 ? '٣ شهور' : ar(o) + ' ' + unit(o)) + '</button>').join('');
   $$('#setTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === s.theme));
   $('#usersLink').hidden = !(me && me.role === 'superadmin');
@@ -831,9 +906,12 @@ $('#settingsForm').addEventListener('change', e => {
   if (e.target.id === 'setMorning' && e.target.value) { s.morning = e.target.value; db.lastMorning = db.lastMorning === todayIso() ? todayIso() : ''; }
   if (e.target.id === 'setLead') s.lead = Math.max(0, Math.min(240, +e.target.value || 0));
   if (e.target.id === 'setAlertTime' && e.target.value) s.alertTime = e.target.value;
+  if (e.target.id === 'setBdayMsg') { const v = e.target.value.trim().slice(0, 500); s.bdayMsg = v === BD_MSG ? '' : v; }
   save(); notifUi(); toast('اتحفظ');
 });
 $('#settingsForm').addEventListener('submit', e => e.preventDefault());
+$('#setBdayMsg').addEventListener('input', e => { $('#setBdayPrev').textContent = (e.target.value.trim() || BD_MSG).replace(/\{(الاسم|اسم|name)\}/g, 'سارة'); });
+$('#setBdayReset').addEventListener('click', () => { db.settings.bdayMsg = ''; $('#setBdayMsg').value = BD_MSG; save(); renderSettings(); toast('رجعت للتهنئة الأصلية'); });
 const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $('#exportJson').addEventListener('click', () => download(new Blob([JSON.stringify({ app: 'fakkarni', exported: new Date().toISOString(), items: db.items, settings: db.settings }, null, 1)], { type: 'application/json' }), 'فكرني-نسخة-' + todayIso() + '.json'));
 $('#importJson').addEventListener('change', async e => {
@@ -867,10 +945,11 @@ function loadXLSX() {
 const FIELDS = [
   ['name', 'الاسم', /اسم|البيان|المستند|الوصف|العنصر|name|title|item|document/i, true],
   ['type', 'القسم', /نوع|قسم|تصنيف|type|category|kind/i],
-  ['date', 'تاريخ الانتهاء', /انتهاء|تاريخ|ميعاد|موعد|expir|date|due|end/i, true],
+  ['date', 'تاريخ الانتهاء', /انتهاء|تاريخ|ميعاد|موعد|ميلاد|expir|date|due|end|birth/i, true],
   ['time', 'الساعة', /ساعة|الوقت|وقت|time|hour/i],
   ['cycle', 'دورة التجديد', /تجديد|مدة|دورة|cycle|renew|period|every/i],
-  ['notes', 'ملاحظات', /ملاحظ|مسؤول|مسئول|تفاصيل|note|comment|owner|remark/i]
+  ['notes', 'ملاحظات', /ملاحظ|مسؤول|مسئول|تفاصيل|note|comment|owner|remark/i],
+  ['phone', 'رقم الموبايل (لأعياد الميلاد)', /موبايل|موبيل|محمول|تليفون|هاتف|واتس|phone|mobile|whats|tel/i]
 ];
 let imp = { step: 1 };
 const latin = s => String(s).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
@@ -896,6 +975,7 @@ function parseTimeCell(v) {
 }
 function parseType(v, dflt) {
   const s = String(v || '');
+  if (/ميلاد|birth/i.test(s)) return 'bday';
   if (/رخص|ترخيص|تصريح|licen|permit/i.test(s)) return 'license';
   if (/كارت|بطاق|كارنيه|كارنية|card|\bid\b/i.test(s)) return 'card';
   if (/موعد|ميعاد|اجتماع|مقابلة|زيارة|appoint|meeting/i.test(s)) return 'appt';
@@ -951,7 +1031,7 @@ function buildRows() {
     const type = m.type != null ? parseType(r[m.type], imp.dtype) : imp.dtype;
     const cy = m.cycle != null ? parseCycle(r[m.cycle]) : null;
     const err = f.skip ? 'هيتساب' : !name ? 'مفيش اسم' : dt.err || null;
-    return { k, skip: !!f.skip, name, date: dt.v, type, cycle: type === 'appt' ? 0 : (cy == null ? 12 : cy), time: m.time != null ? parseTimeCell(r[m.time]) : '', notes: m.notes != null ? String(r[m.notes]).trim() : '', err };
+    return { k, skip: !!f.skip, name, date: dt.v, type, cycle: type === 'appt' || type === 'bday' ? 0 : (cy == null ? 12 : cy), time: type === 'appt' && m.time != null ? parseTimeCell(r[m.time]) : '', notes: m.notes != null ? String(r[m.notes]).trim() : '', phone: type === 'bday' && m.phone != null ? String(r[m.phone] ?? '').trim().slice(0, 30) : '', born: type === 'bday' ? dt.v : '', err };
   }).map(r => {
     const key = normName(r.name) + '|' + r.date;
     r.dup = !r.err && (existing.has(key) ? 'موجود قبل كده' : seen.has(key) ? 'مكرر في الملف' : false);
@@ -991,7 +1071,7 @@ function renderImport() {
   const fixList = imp.map.date != null ? rows.filter(r => (r.err && r.err !== 'اختار عمود التاريخ') || (imp.fix && imp.fix[r.k])).slice(0, 200) : [];
   const hOpts = sel => '<option value="">ما تستخدمش</option>' + imp.headers.map((h, j) => '<option value="' + j + '"' + (sel === j ? ' selected' : '') + '>' + esc(h) + '</option>').join('');
   const sample = j => { const r = imp.rows.find(r => String(r[j] ?? '').trim() !== ''); if (!r) return ''; const v = r[j]; return typeof v === 'number' && imp.map.date === j ? (parseDateCell(v).v ? fmtDate(parseDateCell(v).v) : v) : String(v).slice(0, 40); };
-  const soon = good.filter(r => r.type !== 'appt' && daysLeft(r.date) <= 30).length;
+  const soon = good.filter(r => r.type !== 'appt' && r.type !== 'bday' && daysLeft(r.date) <= 30).length;
   const pv = rows.slice(0, 8);
   body.innerHTML = '<div class="imp"><div class="imp-main">' +
     '<div class="row-between"><h2>كل حاجة في الملف تروح فين؟</h2><small>' + (imp.auto ? 'اتعرّفنا على ' + ar(imp.auto) + ' أعمدة لوحدنا، راجعهم بس' : 'اختار لكل خانة العمود بتاعها') + '</small></div>' +
@@ -1002,7 +1082,7 @@ function renderImport() {
     '<div class="scroll"><table class="t"><thead><tr><th scope="col">الاسم</th><th scope="col">القسم</th><th scope="col">التاريخ</th><th scope="col">التجديد</th><th scope="col">الحالة</th></tr></thead><tbody>' +
     pv.map(r => {
       const c = r.err ? 'var(--red)' : r.dup ? 'var(--sub)' : colorOf(r);
-      return '<tr class="' + (r.err ? 'bad' : '') + '"><td><b>' + esc(r.name || '—') + '</b></td><td>' + TYPES[r.type].label + '</td><td style="white-space:nowrap">' + (r.date ? fmtDate(r.date) + (r.time ? ' ' + timeStr(r.time) : '') : '—') + '</td><td>' + (r.type === 'appt' ? '—' : r.cycle ? 'كل ' + cycleLabel(r.cycle) : 'مش بيتجدد') + '</td><td><span class="pill" style="--c:' + c + '">' + esc(r.err || r.dup || (r.same ? (r.act === 'update' ? 'هيحدّث القديم' : r.act === 'skip' ? 'هيتساب' : 'اسم مكرر') : leftText(r))) + '</span></td></tr>';
+      return '<tr class="' + (r.err ? 'bad' : '') + '"><td><b>' + esc(r.name || '—') + '</b></td><td>' + TYPES[r.type].label + '</td><td style="white-space:nowrap">' + (r.date ? fmtDate(r.date) + (r.time ? ' ' + timeStr(r.time) : '') : '—') + '</td><td>' + (r.type === 'appt' || r.type === 'bday' ? '—' : r.cycle ? 'كل ' + cycleLabel(r.cycle) : 'مش بيتجدد') + '</td><td><span class="pill" style="--c:' + c + '">' + esc(r.err || r.dup || (r.same ? (r.act === 'update' ? 'هيحدّث القديم' : r.act === 'skip' ? 'هيتساب' : 'اسم مكرر') : leftText(r))) + '</span></td></tr>';
     }).join('') + '</tbody></table></div>' +
     (fixList.length ? '<section class="panel fixp" id="fixp"><div class="row-between"><h2>صلّح الصفوف اللي فيها مشكلة</h2><small style="font-weight:600;color:' + (bad.length ? 'var(--red)' : 'var(--green)') + '">' + (bad.length ? ar(bad.length) + ' لسه محتاجين تصليح' : 'كله اتصلّح') + '</small></div>' +
       '<p class="hint">اكتب الاسم أو التاريخ الصح هنا، والصف هيتضاف مع الباقي. أو دوس «سيبه» لو مش عايزه.</p>' +
@@ -1021,7 +1101,7 @@ function renderImport() {
     '<div class="filecard"><div class="xls">XLS</div><div style="flex:1"><b style="overflow-wrap:anywhere">' + esc(imp.file.name) + '</b><br><small>' + (imp.wb.SheetNames.length > 1 ? '<select id="sheetSel" aria-label="الشيت" style="height:32px;border-radius:8px;border:1px solid var(--line);background:var(--card)">' + imp.wb.SheetNames.map(n => '<option' + (n === imp.sheet ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select> · ' : 'شيت «' + esc(imp.sheet) + '» · ') + ar(rows.length) + ' صف · ' + ar(imp.headers.length) + ' أعمدة</small></div><button type="button" class="btn ghost" id="chg">غيّر</button></div>' +
     '<div class="panel" style="display:flex;flex-direction:column;gap:14px"><h2>التنبيهات لكل الصفوف</h2>' +
     '<div><small>فكّرني قبل الانتهاء بـ</small><div class="offs" id="impOffs" style="margin-top:8px">' + OFFS.map(o => '<button type="button" class="off ' + (imp.offs.includes(o) ? 'on' : '') + '" data-ioff="' + o + '">' + (imp.offs.includes(o) ? '✓ ' : '') + (o === 1 ? 'يوم' : o === 7 ? 'أسبوع' : o === 30 ? 'شهر' : o === 60 ? 'شهرين' : o === 90 ? '٣ شهور' : ar(o) + ' ' + unit(o)) + '</button>').join('') + '</div></div>' +
-    (imp.map.type == null ? '<label class="line"><span>القسم لكل الصفوف</span><select id="dtype" style="height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card)">' + ['doc', 'license', 'card', 'appt'].map(k => '<option value="' + k + '"' + (imp.dtype === k ? ' selected' : '') + '>' + TYPES[k].plural + '</option>').join('') + '</select></label>' : '') +
+    (imp.map.type == null ? '<label class="line"><span>القسم لكل الصفوف</span><select id="dtype" style="height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card)">' + ['doc', 'license', 'card', 'appt', 'bday'].map(k => '<option value="' + k + '"' + (imp.dtype === k ? ' selected' : '') + '>' + TYPES[k].plural + '</option>').join('') + '</select></label>' : '') +
     '<div class="line"><span>وقت التنبيه</span><b>' + timeStr(db.settings.alertTime) + '</b></div><small>تقدر تغيّره من الإعدادات</small></div>' +
     '<div class="sum"><b>' + ar(good.length) + ' عنصر · ' + ar(good.length * (imp.offs.length + 1)) + ' تنبيه</b><small>' +
     (soon ? ar(soon) + ' منهم هيخلصوا خلال شهر، وهيظهروا في شاشة الصبح. ' : '') + (upd.length ? ar(upd.length) + ' منهم هيحدّثوا تواريخ موجودة. ' : '') + (dups.length ? 'هنسيب ' + ar(dups.length) + ' مكررين. ' : '') + (bad.length ? 'و' + ar(bad.length) + ' فيهم غلط مش هيتضافوا.' : '') + '</small>' +
@@ -1053,7 +1133,11 @@ function renderImport() {
   const sp = $('#samep'); if (sp) sp.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; (imp.same ||= {})[+b.closest('[data-k]').dataset.k] = b.dataset.act; renderImport(); });
   $('#doImport').addEventListener('click', () => {
     snapshot();
-    good.forEach(r => r.act === 'update' ? (Object.assign(r.same, { date: r.date }, r.time ? { time: r.time } : {}), delete r.same.snooze) : db.items.push({ id: uid(), type: r.type, name: r.name.slice(0, 120), date: r.date, time: r.time, cycle: r.cycle, offs: r.type === 'appt' ? [1] : [...imp.offs], notes: r.notes.slice(0, 1000), source: imp.file.name }));
+    good.forEach(r => r.act === 'update'
+      ? (Object.assign(r.same, r.same.type === 'bday' ? { born: r.date, date: nextBday(r.date) } : { date: r.date }, r.time ? { time: r.time } : {}, r.same.type === 'bday' && r.phone ? { phone: r.phone } : {}), delete r.same.snooze)
+      : db.items.push(r.type === 'bday'
+        ? { id: uid(), type: 'bday', name: r.name.slice(0, 120), born: r.date, date: nextBday(r.date), phone: r.phone, time: '', cycle: 0, offs: [1], notes: r.notes.slice(0, 1000), source: imp.file.name }
+        : { id: uid(), type: r.type, name: r.name.slice(0, 120), date: r.date, time: r.time, cycle: r.cycle, offs: r.type === 'appt' ? [1] : [...imp.offs], notes: r.notes.slice(0, 1000), source: imp.file.name }));
     save(); imp = { step: 4, added: good.length - upd.length, updated: upd.length, skipped: bad.length + dups.length + skipped.length }; render(); askNotifSoft();
   });
 }
@@ -1077,7 +1161,7 @@ function render() {
   if (!me) return;
   renderNav();
   if (current === 'home') renderHome();
-  if (current === 'papers' || current === 'appts') renderList();
+  if (current === 'papers' || current === 'appts' || current === 'bdays') renderList();
   if (current === 'import') renderImport();
   if (current === 'settings') renderSettings();
   if (current === 'users') renderUsers();
@@ -1089,6 +1173,8 @@ function render() {
 /* ---------- service worker & actions from notifications ---------- */
 function handleAction(act, id) {
   if (!id) return;
+  const it = db.items.find(i => i.id === id);
+  if (it && it.type === 'bday') { if (act === 'wish' || act === 'open') location.href = bdLink(it); return; }   // straight to WhatsApp with the greeting written
   if (act === 'done') markDone(id); else if (act === 'snooze') snooze(id); else if (act === 'open') openEditor(id);
 }
 /* ---------- new version check ----------
@@ -1192,6 +1278,7 @@ async function onAuth(user) {
   unsubs.push(userRef.collection('items').onSnapshot(snap => {
     db.items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
     synced = new Map(db.items.map(i => [i.id, JSON.stringify(clean(i))]));
+    if (rollBdays()) save();
     render();
     if (pushOn) pushQueue();
     if (!booted) { booted = true; tick(); pushSetup(); if (qs.get('act')) { handleAction(qs.get('act'), qs.get('id')); history.replaceState(null, '', location.pathname + location.hash); } }

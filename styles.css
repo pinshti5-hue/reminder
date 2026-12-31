@@ -6,7 +6,7 @@
   --card-sh:none;--shadow:0 20px 50px rgba(16,27,59,.22);
   --gold:#E8BF57;--gold2:#7A5600;--on-gold:#231800;
   --foil:linear-gradient(135deg,#8A6420,#F6E3A1 28%,#C9962F 50%,#FBEDB8 72%,#8A6420);
-  --c-license:#5A3FCB;--c-card:#0B6E80;--c-doc:#96490A;--c-appt:#B8246A;
+  --c-license:#5A3FCB;--c-card:#0B6E80;--c-doc:#96490A;--c-appt:#B8246A;--c-bday:#B4470C;--wa:#128C4A;
 }
 :root[data-theme=dark]{
   color-scheme:dark;
@@ -15,7 +15,7 @@
   --glass:#101C40;--track:#1C2C5C;--grid:rgba(255,255,255,.045);
   --shadow:0 20px 50px rgba(0,0,0,.5);
   --gold2:#F0CB6B;
-  --c-license:#BBAEFF;--c-card:#6BD0E0;--c-doc:#F7B267;--c-appt:#FF9CC4;
+  --c-license:#BBAEFF;--c-card:#6BD0E0;--c-doc:#F7B267;--c-appt:#FF9CC4;--c-bday:#FFB37A;--wa:#3DDC84;
 }
 /* card faces, one colour for how soon it is due (white text on all of them) */
 .t-late{--k:#A8243B}.t-week{--k:#8A5A00}.t-month{--k:#2456C9}.t-ok{--k:#0C6B62}
@@ -507,3 +507,30 @@ body.locked{overflow:hidden}
 @media (max-width:1000px) and (min-width:761px){.split{flex-direction:column}.appts{flex:none}.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-height:640px) and (min-width:761px){.side{gap:10px;padding-block:12px}.nav a{min-height:50px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- birthdays ---------- */
+.bdlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.bd{display:flex;align-items:stretch;gap:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--card-sh)}
+.bd.soon{border-color:color-mix(in srgb,var(--c-bday) 55%,var(--line))}
+.bd.now{border:2px solid var(--gold);background:linear-gradient(135deg,color-mix(in srgb,var(--c-bday) 14%,var(--card)),var(--card))}
+.bd-main{flex:1;display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;background:none;text-align:start;cursor:pointer}
+.bd-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--c-bday) 16%,transparent);color:var(--c-bday);flex:none}
+.bd-tx{flex:1;display:flex;flex-direction:column}
+.bd-tx b{font-weight:700}
+.bd-tx small{color:var(--sub);font-size:13px}
+.bd-n{display:flex;flex-direction:column;align-items:center;min-width:56px}
+.bd-n b{font:700 22px Alexandria,sans-serif;color:var(--c-bday);line-height:1.2}
+.bd-n.long b{font-size:16px}
+.bd-n small{font-size:12px;color:var(--sub)}
+.bd-wa{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 14px;background:var(--wa);color:#fff;font-size:12px;font-weight:700;flex:none}
+.bd-wa svg{width:22px;height:22px}
+.bd-wa:hover{filter:brightness(1.08)}
+.bd-wa.sm{flex-direction:row;gap:6px;padding:7px 12px;border-radius:999px;font-size:13px;margin-inline-start:auto}
+.bd-wa.sm svg{width:18px;height:18px}
+.bd-day{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--c-bday) 12%,transparent);border:1px solid color-mix(in srgb,var(--c-bday) 40%,transparent)}
+.bd-day .bd-ic{width:34px;height:34px}
+.bd-day button{border:0;background:none;padding:0;text-align:start;display:flex;flex-direction:column;cursor:pointer;flex:1}
+.bd-day small{color:var(--sub);font-size:12px}
+.task .bd-wa.sm{margin-top:6px}
+a.chip{text-decoration:none}
+#setBdayMsg{width:100%}
