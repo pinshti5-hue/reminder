@@ -1,6 +1,6 @@
 // Fakkarni service worker: offline app shell, reminders by push (app closed), notification actions.
-const CACHE = 'fakkarni-v14';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/badge-96.png', 'icons/guilloche.svg', 'icons/pinshti.png'];
+const CACHE = 'fakkarni-v15';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/badge-96.png', 'icons/guilloche.svg', 'icons/pinshti.png', 'icons/pinshti-mark.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
